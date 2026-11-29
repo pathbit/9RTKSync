@@ -5,7 +5,55 @@ For a complete guide covering Docker run, Compose, Headroom, Caveman, Tunnel, an
 
 ---
 
+## Quick start
+
+[Português (Brasil)](https://github.com/pathbit/9RTKSync/blob/main/README.md#início-rápido) · [Español](#inicio-rápido)
+
+- For Docker deployment, install [Docker with Compose](https://docs.docker.com/compose/install/). The official images support `linux/amd64` and `linux/arm64`.
+- When connecting to an existing gateway, have [9Router](https://github.com/decolua/9router) running and accessible to the synchronizer.
+- For local development, install [Python 3.10 or later](https://www.python.org/downloads/) and use a virtual environment. Install [Git](https://git-scm.com/downloads) to clone the repository.
+- For the optional agent tools, install [Node.js 24 LTS or later](https://nodejs.org/en/download) and follow the [agent tools quick start](https://github.com/pathbit/9RTKSync/blob/main/docs/agent-tools.en.md).
+
+1. Clone the repository with `git clone https://github.com/pathbit/9RTKSync.git`.
+2. From the repository root, copy [`.env.example`](https://github.com/pathbit/9RTKSync/blob/main/.env.example) to `.env` and fill in `INITIAL_PASSWORD` and `JWT_SECRET`. Set `DASHBOARD_PASSWORD` to define the dashboard password in `.env`. If you leave it empty, follow the [first sign-in instructions](Authentication.md).
+3. Check the shared network with `docker network inspect rtk-inference-net`. If it is missing, create it once with `docker network create rtk-inference-net`.
+4. Validate the configuration and start the services with the [versioned Compose file](https://github.com/pathbit/9RTKSync/blob/main/docker-compose.example.yml).
+
+```bash
+docker compose --env-file .env -f docker-compose.example.yml config --quiet
+docker compose --env-file .env -f docker-compose.example.yml up -d
+```
+
+The first command should exit successfully. After startup, open the dashboard at `http://127.0.0.1:9091`. The `/healthz` endpoint should return HTTP 200 once 9Router is ready and reachable by the synchronizer.
+
+**Agent tools guides.** [English](https://github.com/pathbit/9RTKSync/blob/main/docs/agent-tools.en.md) · [Português (Brasil)](https://github.com/pathbit/9RTKSync/blob/main/docs/agent-tools.md) · [Español](https://github.com/pathbit/9RTKSync/blob/main/docs/agent-tools.es.md)
+
+## Inicio rápido
+
+[Português (Brasil)](https://github.com/pathbit/9RTKSync/blob/main/README.md#início-rápido) · [English](#quick-start)
+
+- Para desplegar con Docker, instala [Docker con Compose](https://docs.docker.com/compose/install/). Las imágenes oficiales admiten `linux/amd64` y `linux/arm64`.
+- Si te conectas a un gateway existente, mantén 9Router en ejecución y accesible para el sincronizador.
+- Para desarrollar en local, instala [Python 3.10 o posterior](https://www.python.org/downloads/) y usa un entorno virtual. Instala [Git](https://git-scm.com/downloads) para clonar el repositorio.
+- Para las herramientas opcionales de agentes, instala [Node.js 24 LTS o posterior](https://nodejs.org/es/download) y sigue la [guía de inicio para agentes](https://github.com/pathbit/9RTKSync/blob/main/docs/agent-tools.es.md).
+
+1. Clona el repositorio con `git clone https://github.com/pathbit/9RTKSync.git`.
+2. Desde la raíz del repositorio, copia [`.env.example`](https://github.com/pathbit/9RTKSync/blob/main/.env.example) a `.env` y completa `INITIAL_PASSWORD` y `JWT_SECRET`. Configura `DASHBOARD_PASSWORD` para definir la contraseña del panel en `.env`. Si la dejas vacía, sigue las [instrucciones de primer acceso](Authentication.md).
+3. Comprueba la red compartida con `docker network inspect rtk-inference-net`. Si todavía no existe, créala una vez con `docker network create rtk-inference-net`.
+4. Valida la configuración e inicia los servicios con el [archivo Compose versionado](https://github.com/pathbit/9RTKSync/blob/main/docker-compose.example.yml).
+
+```bash
+docker compose --env-file .env -f docker-compose.example.yml config --quiet
+docker compose --env-file .env -f docker-compose.example.yml up -d
+```
+
+El primer comando debe terminar correctamente. Después del inicio, abre el panel en `http://127.0.0.1:9091`. El endpoint `/healthz` debe responder con HTTP 200 cuando 9Router esté listo y accesible para el sincronizador.
+
+**Guías de herramientas para agentes.** [Español](https://github.com/pathbit/9RTKSync/blob/main/docs/agent-tools.es.md) · [Português (Brasil)](https://github.com/pathbit/9RTKSync/blob/main/docs/agent-tools.md) · [English](https://github.com/pathbit/9RTKSync/blob/main/docs/agent-tools.en.md)
+
 ## Docker Compose
+
+Install [Docker with Compose](https://docs.docker.com/compose/install/) before running the examples.
 
 The official image is published to GHCR by GitHub Actions:
 
@@ -109,7 +157,7 @@ Then open **http://localhost:9091**.
 
 ## Local virtual environment
 
-Requires [Python 3.10 or later](https://www.python.org/downloads/). CI tests Python 3.11 through 3.14, and the official Docker image uses Python 3.14.
+Install [Python 3.10 or later](https://www.python.org/downloads/) and [Git](https://git-scm.com/downloads) for the source checkout. CI tests Python 3.10 through 3.14, and the official Docker image uses Python 3.14.
 
 ```bash
 git clone https://github.com/pathbit/9RTKSync.git
