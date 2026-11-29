@@ -67,8 +67,6 @@ differ so they can run side by side: `9091` for 9RTKSync, `9092` for OmniRTKSync
 
 ---
 
----
-
 ## Signing in to the dashboard
 
 | | |
