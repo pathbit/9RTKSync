@@ -9,6 +9,32 @@
 **`9RTKSync`** (*9Router Universal Token & Connection Synchronizer*) is a high-availability self-healing guardian for [9Router](https://github.com/decolua/9router) gateways. It eliminates sudden disconnects, premature OAuth token expirations, date format corruptions, and lingering rate-limit locks, keeping all connected accounts healthy and persistent.
 
 
+## Início rápido
+
+[English](docs/wiki/Installation.md#quick-start) · [Español](docs/wiki/Installation.md#inicio-rápido)
+
+### Pré-requisitos
+
+Instale [Docker com Compose](https://docs.docker.com/compose/install/) e [Git](https://git-scm.com/downloads) para clonar o repositório. Para desenvolver fora do contêiner, instale [Python 3.10 ou posterior](https://www.python.org/downloads/) e use um ambiente virtual.
+
+### Executar e conferir
+
+1. Clone o repositório com `git clone https://github.com/pathbit/9RTKSync.git`.
+2. Na raiz do repositório, copie [`.env.example`](.env.example) para `.env` e preencha `INITIAL_PASSWORD` e `JWT_SECRET`. Configure `DASHBOARD_PASSWORD` se quiser definir a senha do painel no `.env`. Com a senha vazia, siga o [primeiro acesso](docs/wiki/Authentication.md).
+3. Confira a rede compartilhada com `docker network inspect rtk-inference-net`. Se ela ainda não existir, crie-a uma vez com `docker network create rtk-inference-net`.
+4. Valide a configuração e suba os serviços com o [Compose versionado](docker-compose.example.yml).
+
+```bash
+docker compose --env-file .env -f docker-compose.example.yml config --quiet
+docker compose --env-file .env -f docker-compose.example.yml up -d
+```
+
+O primeiro comando deve terminar sem erros. Após a inicialização, abra o painel em `http://127.0.0.1:9091`. O endpoint `/healthz` deve responder com HTTP 200 quando o 9Router estiver pronto e acessível ao sincronizador.
+
+**Guias dos kits de agentes.** [Português (Brasil)](docs/agent-tools.md) · [English](docs/agent-tools.en.md) · [Español](docs/agent-tools.es.md)
+
+Os detalhes técnicos deste README seguem em inglês.
+
 ## Documentation
 
 The [project documentation](docs/wiki/Home.md) covers installation, the complete
@@ -19,8 +45,7 @@ Edit the files in `docs/wiki/` and open a pull request to update the documentati
 
 ## Prerequisites
 
-- For Docker deployment, install [Docker with Compose](https://docs.docker.com/compose/install/). The official images support `linux/amd64` and `linux/arm64`.
-- For local development, install [Python 3.10 or later](https://www.python.org/downloads/) and use a virtual environment.
+See the installation prerequisites and Compose setup in [English](docs/wiki/Installation.md#quick-start), [Português (Brasil)](#início-rápido), or [Español](docs/wiki/Installation.md#inicio-rápido).
 
 ---
 
@@ -129,7 +154,7 @@ side of the mapping in the compose file — the right side is the internal port,
 the one the process listens on.
 
 
-GitHub Actions publishes the official GHCR images for version tags after checking the CLI on both architectures and the dashboard in the release container. Use a numeric tag to pin a release or `:latest` to follow the newest stable release. The [latest GitHub Release](https://github.com/pathbit/9RTKSync/releases/latest) lists the current version and image digest. See the [Docker Deployment Guide](docs/wiki/Docker-Deployment.md) for commands.
+GitHub Actions publishes the official GHCR images from a version tag whose commit is on `main` and whose number matches `pyproject.toml`. The workflow tests the package, checks the installed CLI and version on both architectures, and checks the dashboard in the release container. It promotes the verified digest to `:latest` after publishing the newest stable GitHub Release. Use a numeric tag to pin a release or `:latest` to follow the newest stable release. The [latest GitHub Release](https://github.com/pathbit/9RTKSync/releases/latest) lists the current version and image digest. See the [Docker Deployment Guide](docs/wiki/Docker-Deployment.md) for commands.
 
 ```bash
 docker pull ghcr.io/pathbit/9rtksync:1.0.4
@@ -229,7 +254,7 @@ networks:
 
 ## Local Development in Virtual Environment
 
-Use a virtual environment for local runs. The package requires Python 3.10 or later. CI tests Python 3.11 through 3.14, and the Docker image uses Python 3.14.
+Use a virtual environment for local runs. The package requires Python 3.10 or later. CI tests Python 3.10 through 3.14, and the Docker image uses Python 3.14.
 
 ### 1. Clone the Repository
 
@@ -355,6 +380,8 @@ docker build -t 9rtksync:test .
 # Run Testcontainers against the image you built
 TEST_DOCKER_IMAGE=9rtksync:test python3 -m unittest tests/test_container.py -v
 ```
+
+A passing run reports `OK`. The smoke test requires a running Docker daemon and the named image. It checks the installed CLI and expects HTTP 200 from `/login`. With the gateway database absent, the isolated container returns HTTP 503 with `DATABASE_NOT_READY`.
 
 ---
 
