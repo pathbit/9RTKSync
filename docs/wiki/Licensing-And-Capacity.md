@@ -87,7 +87,7 @@ run it, any table of the form "1 licence = 4 devs" is invention.
 | `R_h` | requests per hour per active session | measured — below |
 | `T_tot` | **total** input tokens per request (cache reads included) | measured — below |
 | `T_out` | output tokens per request | measured — below |
-| `W_h` | quota reset window, in hours | 5 h published for Anthropic `[FONTE: support.claude.com article 11049741 — read on 2026-09-12]`; the 2 h seen on Antigravity is a **log observation**, not a published window `[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/96a5a34/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L689 — read on 2026-09-12]` |
+| `W_h` | quota reset window, in hours | 5 h published for Anthropic `[FONTE: support.claude.com article 11049741 — read on 2026-09-12]`; the 2 h seen on Antigravity is a **log observation**, not a published window `[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/2cf1d7c1c9e62547d73cdf3433eb2cbade1ed299/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L839 — read on 2026-12-25]` |
 | `F` | slack | an operating decision; 0.30 in the examples below |
 | `C_window` | capacity of **one** subscription inside `W_h` | `[A MEDIR]` |
 
@@ -254,16 +254,16 @@ ceiling was reached**, and that record is the only evidence that closes the loop
 
 `rateLimitedUntil`, inside the JSON `data` column of `providerConnections`. It is
 **a deadline, not a flag** — it holds the instant the provider's window reopens
-`[FONTE: src/nine_rtksync/models.py:173-186]`. Beside it live the
+`[FONTE: src/nine_rtksync/models.py, ConnectionRecord.rate_limit_active]`. Beside it live the
 `modelLock_*` keys: locks scoped to **one model family, not the whole account**
-`[FONTE: src/nine_rtksync/normalizer.py:91-99]`.
+`[FONTE: src/nine_rtksync/normalizer.py, normalize_connection_data]`.
 
 That distinction is the whole capacity story on this gateway. An account is
 rarely "out"; one family is. Measured during a block, model by model: the
 `ag/gemini-*` entries answered 503 while `ag/claude-opus-4-6-thinking` (3.8 s),
 `ag/claude-sonnet-4-6` (1.4 s) and `ag/gpt-oss-120b-medium` (0.8 s) kept
 answering on the same account
-`[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/96a5a34/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L684-L720 — read on 2026-09-12]`.
+`[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/2cf1d7c1c9e62547d73cdf3433eb2cbade1ed299/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L834-L870 — read on 2026-12-25]`.
 
 ### And the trap on the screen
 
@@ -271,7 +271,7 @@ The **Status** badge does not answer the capacity question, and it is worth bein
 explicit about that rather than letting someone discover it during an outage.
 `health_status` consults `rate_limit_active` only on the API-key branch; an OAuth
 connection is classified by how much life is left in its token
-`[FONTE: src/nine_rtksync/models.py:189-227]`. So an Antigravity account
+`[FONTE: src/nine_rtksync/models.py, ConnectionRecord.health_status]`. So an Antigravity account
 holding a rate-limit deadline 90 minutes into the future, plus a family lock,
 reports:
 
@@ -284,9 +284,9 @@ health_status     : active
 The badge reads **Active**, and it is not lying: the credential is healthy. It
 is answering a different question. The live probe cannot rescue it either — for
 an OAuth connection the probe asks Google's `tokeninfo` about the *token*
-`[FONTE: src/nine_rtksync/credential_check.py:238-255]`, and the `rate_limited`
+`[FONTE: src/nine_rtksync/credential_check.py, check_oauth_token]`, and the `rate_limited`
 state exists only for the HTTP 429 an API-key probe can receive
-`[FONTE: src/nine_rtksync/credential_check.py:115-116]`. A quota-exhausted
+`[FONTE: src/nine_rtksync/credential_check.py, _classify]`. A quota-exhausted
 account has a perfectly live token.
 
 See [Dashboard](Dashboard.md) for what each badge does mean.
@@ -294,11 +294,11 @@ See [Dashboard](Dashboard.md) for what each badge does mean.
 ### Where the answer actually is
 
 **1. The database.** Validated against a synthetic database with the real schema
-`[FONTE: src/nine_rtksync/gateway.py:64 — the providerConnections columns]`,
+`[FONTE: src/nine_rtksync/gateway.py, get_all_connections — the providerConnections columns]`,
 run on 2026-09-12:
 
 ```bash
-sqlite3 -header -column ~/.9router/data/db/data.sqlite "
+sqlite3 -header -column ~/.9router/db/data.sqlite "
 SELECT name AS account,
        provider,
        CASE WHEN json_extract(data,'\$.rateLimitedUntil') IS NULL THEN '-'
@@ -322,13 +322,13 @@ accounts down" would buy a licence that was never needed.
 
 **2. The scheduler log.** Every time a deadline expires, the sweep clears it and
 says so in a note that reaches both the **Logs** modal on the scheduler card and
-the persistent file log `[FONTE: src/nine_rtksync/daemon.py:129-135]`. The two
+the persistent file log `[FONTE: src/nine_rtksync/daemon.py, SyncEngine._sync_all_locked]`. The two
 notes are emitted verbatim by the normalizer
-`[FONTE: src/nine_rtksync/normalizer.py:89 and :99]`, the `[HEAL]` prefix is what
-`log_msg` puts in front of them `[FONTE: src/nine_rtksync/daemon.py:37]`, and the
+`[FONTE: src/nine_rtksync/normalizer.py, normalize_connection_data]`, the `[HEAL]` prefix is what
+`log_msg` puts in front of them `[FONTE: src/nine_rtksync/daemon.py]`, and the
 timestamp and level in front of that come from the handler's formatter,
 `"[%(asctime)s] [%(levelname)s] %(message)s"`
-`[FONTE: src/nine_rtksync/logs.py:90-91]`. That exact text is what makes the
+`[FONTE: src/nine_rtksync/logs.py, setup_logging]`. That exact text is what makes the
 greps below match at all:
 
 ```
@@ -339,7 +339,7 @@ greps below match at all:
 Which turns the file log into the counter nobody else keeps. The file is
 `9rtksync.log` and retention is 30 days by default — `DEFAULT_RETENTION_DAYS = 30`,
 overridable by `LOG_RETENTION_DAYS`
-`[FONTE: src/nine_rtksync/logs.py:24-25 and 31-34]` — so the week of history the
+`[FONTE: src/nine_rtksync/logs.py]` — so the week of history the
 rule below needs is always there (see [Logging](Logging.md); the shipped stack points
 `LOG_DIR` at `/app/logs`):
 
@@ -352,7 +352,7 @@ grep -o "modelLock_[a-z0-9.-]*" /app/logs/9rtksync.log | sort | uniq -c | sort -
 its provider, type, health and remaining validity, plus the registered combos and
 their cascades, and `/api/status` returns the state as JSON — with `healthStatus`,
 `expiresAtMs` and `remainingSeconds` per connection
-`[FONTE: src/nine_rtksync/web.py:549-561]`. Note what is **not** in that
+`[FONTE: src/nine_rtksync/web.py, DashboardHandler.serve_api_status]`. Note what is **not** in that
 payload: neither `rateLimitedUntil` nor `modelLock_*` is exported. For the
 capacity question, use the SQL above or the log.
 
@@ -368,8 +368,8 @@ sizing; everything before it is projection.
 Because a lock is scoped to a model family, a fallback cascade that **changes
 family** buys capacity without buying a licence. The synchronizer registers two
 such combos by default, visible on the panel under **Resilience combos** with
-their **Model cascade** `[FONTE: src/nine_rtksync/combos.py:14-36; the two labels are combos.title and
-table.cascade in src/nine_rtksync/i18n.py:84-85]`:
+their **Model cascade** `[FONTE: src/nine_rtksync/combos.py, get_default_combos; the two labels are combos.title and
+table.cascade in src/nine_rtksync/locales/en.json]`:
 
 ```
 claudegravity-fallback   ag/gemini-3.8-flash-high → ag/gemini-3.7-flash-high →
@@ -386,7 +386,7 @@ with extra steps.
 And the illusion that costs the most money, measured rather than argued:
 **registering the same account twice does not double anything.** Two entries in
 the gateway, one ceiling
-`[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/96a5a34/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L716-L720 — read on 2026-09-12]`.
+`[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/2cf1d7c1c9e62547d73cdf3433eb2cbade1ed299/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L866-L870 — read on 2026-12-25]`.
 `L` counts **distinct accounts with their own subscription**, which is the same
 number the licence text already forced.
 
@@ -399,17 +399,17 @@ wrong purchase, in this case.
 
 | | Credential validity | Quota |
 | :--- | :--- | :--- |
-| Duration | ~1 h — the renewal takes the provider's `expires_in`, default 3599 s `[FONTE: src/nine_rtksync/providers/google.py:202]` | 5 h / weekly published; 2 h per family is a log observation `[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/96a5a34/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L689 — read on 2026-09-12]` |
+| Duration | ~1 h — the renewal takes the provider's `expires_in`, default 3599 s `[FONTE: src/nine_rtksync/providers/google.py, GoogleProvider.check_and_refresh]` | 5 h / weekly published; 2 h per family is a log observation `[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/2cf1d7c1c9e62547d73cdf3433eb2cbade1ed299/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L839 — read on 2026-12-25]` |
 | Symptom | 401, "spontaneous" disconnection | 429 / 503 |
 | Field | `expiresAt` | `rateLimitedUntil`, `modelLock_*` |
 | Who fixes it | automatic renewal — what this service does | wait for the window, or one more licence |
 | Scales with the team? | **No** | **Yes** |
 
 The "it logs itself out after an hour" that sends people shopping for more
-accounts is a storage format, not a missing quota: 9Router writes `expiresAt` as
-an ISO string where its own consumer expects epoch milliseconds, and the
-normalizer converts it on every sweep
-`[FONTE: src/nine_rtksync/normalizer.py:56-66]`. Neither clock belongs in the
+accounts is a storage format, not a missing quota: an `expiresAt` in a shape the
+gateway cannot read stops the gateway's own refresh, and the normalizer rewrites
+it as ISO 8601 text on every sweep
+`[FONTE: src/nine_rtksync/normalizer.py, normalize_connection_data]`. Neither clock belongs in the
 formula, but only one of them is solved by money.
 
 ---
@@ -612,18 +612,18 @@ conta.
 
 O campo é `rateLimitedUntil`, dentro da coluna JSON `data` de
 `providerConnections`. Ele é **um prazo, não uma bandeira**: guarda o instante em
-que a janela do provedor reabre `[FONTE: src/nine_rtksync/models.py:173-186]`. Ao
+que a janela do provedor reabre `[FONTE: src/nine_rtksync/models.py, ConnectionRecord.rate_limit_active]`. Ao
 lado dele ficam as chaves `modelLock_*`, travas por **família de modelo, não pela
-conta inteira** `[FONTE: src/nine_rtksync/normalizer.py:91-99]`. Durante um
+conta inteira** `[FONTE: src/nine_rtksync/normalizer.py, normalize_connection_data]`. Durante um
 bloqueio medido, `ag/gemini-*` devolvia 503 enquanto `ag/claude-opus-4-6-thinking`
 (3,8 s), `ag/claude-sonnet-4-6` (1,4 s) e `ag/gpt-oss-120b-medium` (0,8 s)
 seguiam respondendo na mesma conta
-`[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/96a5a34/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L684-L720 — lido em 12/09/2026]`.
+`[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/2cf1d7c1c9e62547d73cdf3433eb2cbade1ed299/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L834-L870 — lido em 25/12/2026]`.
 
 **E a armadilha da tela.** O badge **Status** não responde à pergunta de
 capacidade. `health_status` consulta `rate_limit_active` só no ramo de chave de
 API; conexão OAuth é classificada pelo que resta de vida no token
-`[FONTE: src/nine_rtksync/models.py:189-227]`. Uma conta Antigravity com prazo de
+`[FONTE: src/nine_rtksync/models.py, ConnectionRecord.health_status]`. Uma conta Antigravity com prazo de
 rate limit 90 minutos à frente e uma trava de família reporta:
 
 ```
@@ -635,16 +635,16 @@ health_status     : active
 O badge diz **Active** e não está mentindo — a credencial está saudável. Ele
 responde outra pergunta. A sondagem também não salva: para OAuth ela pergunta ao
 `tokeninfo` do Google sobre o *token*
-`[FONTE: src/nine_rtksync/credential_check.py:238-255]`, e o estado
+`[FONTE: src/nine_rtksync/credential_check.py, check_oauth_token]`, e o estado
 `rate_limited` só existe para o 429 que uma sondagem de chave recebe
-`[FONTE: src/nine_rtksync/credential_check.py:115-116]`. Conta sem cota tem token
+`[FONTE: src/nine_rtksync/credential_check.py, _classify]`. Conta sem cota tem token
 vivo. Veja [Dashboard](Dashboard.md) para o que cada badge de fato significa.
 
 **Onde a resposta está.** No banco, com a consulta validada contra um banco
 sintético de mesmo esquema (12/09/2026):
 
 ```bash
-sqlite3 -header -column ~/.9router/data/db/data.sqlite "
+sqlite3 -header -column ~/.9router/db/data.sqlite "
 SELECT name AS account,
        provider,
        CASE WHEN json_extract(data,'\$.rateLimitedUntil') IS NULL THEN '-'
@@ -668,15 +668,15 @@ licença que não faltava.
 
 E no log: cada prazo vencido é limpo e anunciado numa nota que chega ao modal
 **Logs** do agendador e ao log em arquivo
-`[FONTE: src/nine_rtksync/daemon.py:129-135]`. As duas notas saem literalmente do
-normalizador `[FONTE: src/nine_rtksync/normalizer.py:89 e :99]`, o prefixo
+`[FONTE: src/nine_rtksync/daemon.py, SyncEngine._sync_all_locked]`. As duas notas saem literalmente do
+normalizador `[FONTE: src/nine_rtksync/normalizer.py, normalize_connection_data]`, o prefixo
 `[HEAL]` é o que o `log_msg` põe na frente delas
-`[FONTE: src/nine_rtksync/daemon.py:37]`, e a data e o nível que vêm antes disso
+`[FONTE: src/nine_rtksync/daemon.py]`, e a data e o nível que vêm antes disso
 são do formatador do handler, `"[%(asctime)s] [%(levelname)s] %(message)s"`
-`[FONTE: src/nine_rtksync/logs.py:90-91]`. É esse texto exato que faz os `grep`
+`[FONTE: src/nine_rtksync/logs.py, setup_logging]`. É esse texto exato que faz os `grep`
 abaixo casarem. O arquivo é o `9rtksync.log`, com
 retenção de 30 dias por padrão — `DEFAULT_RETENTION_DAYS = 30`, ajustável por
-`LOG_RETENTION_DAYS` `[FONTE: src/nine_rtksync/logs.py:24-25 e 31-34]` — o que dá
+`LOG_RETENTION_DAYS` `[FONTE: src/nine_rtksync/logs.py]` — o que dá
 a semana de histórico que a regra abaixo pede (veja [Logging](Logging.md); a stack de
 exemplo aponta `LOG_DIR` para `/app/logs`):
 
@@ -688,7 +688,7 @@ grep -o "modelLock_[a-z0-9.-]*" /app/logs/9rtksync.log | sort | uniq -c | sort -
 Sem SQL, `9rtksync --status` imprime cada conexão com provedor, tipo, saúde e
 validade restante, mais os combos e suas cascatas, e `/api/status` devolve
 `healthStatus`, `expiresAtMs` e `remainingSeconds`
-`[FONTE: src/nine_rtksync/web.py:549-561]` — mas repare no que **não** vai
+`[FONTE: src/nine_rtksync/web.py, DashboardHandler.serve_api_status]` — mas repare no que **não** vai
 nesse payload: nem `rateLimitedUntil` nem `modelLock_*`. Para capacidade, use o
 SQL ou o log.
 
@@ -701,8 +701,8 @@ absorve mais gente. O resto é projeção.
 Como a trava é por família, uma cascata que **muda de família** compra capacidade
 sem comprar licença. O sincronizador registra combos assim por padrão, visíveis
 no painel em **Resilience combos** com a **Model cascade**
-`[FONTE: src/nine_rtksync/combos.py:14-36; os dois rótulos são combos.title e
-table.cascade em src/nine_rtksync/i18n.py:84-85]`:
+`[FONTE: src/nine_rtksync/combos.py, get_default_combos; os dois rótulos são combos.title e
+table.cascade em src/nine_rtksync/locales/en.json]`:
 
 ```
 claudegravity-fallback   ag/gemini-3.8-flash-high → ag/gemini-3.7-flash-high →
@@ -717,7 +717,7 @@ modelos dentro de uma família é um modelo com passos a mais.
 
 E a ilusão mais cara, medida e não argumentada: **cadastrar a mesma conta duas
 vezes não dobra nada.** Duas entradas no gateway, um teto só
-`[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/96a5a34/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L716-L720 — lido em 12/09/2026]`.
+`[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/2cf1d7c1c9e62547d73cdf3433eb2cbade1ed299/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L866-L870 — lido em 25/12/2026]`.
 `L` conta **contas distintas com assinatura própria** — o mesmo número que a
 licença já obrigava.
 
@@ -725,16 +725,16 @@ licença já obrigava.
 
 | | Validade da credencial | Cota |
 | :--- | :--- | :--- |
-| Duração | ~1 h — a renovação usa o `expires_in` do provedor, padrão 3599 s `[FONTE: src/nine_rtksync/providers/google.py:202]` | 5 h / semanal, publicado; 2 h por família é observação de log `[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/96a5a34/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L689 — lido em 12/09/2026]` |
+| Duração | ~1 h — a renovação usa o `expires_in` do provedor, padrão 3599 s `[FONTE: src/nine_rtksync/providers/google.py, GoogleProvider.check_and_refresh]` | 5 h / semanal, publicado; 2 h por família é observação de log `[FONTE: https://github.com/pathbit/pathbit-ai-for-devs/blob/2cf1d7c1c9e62547d73cdf3433eb2cbade1ed299/0002_claude_gravity_utilizando_9router/article/ARTICLE.md#L839 — lido em 25/12/2026]` |
 | Sintoma | 401, desconexão "espontânea" | 429 / 503 |
 | Campo | `expiresAt` | `rateLimitedUntil`, `modelLock_*` |
 | Quem resolve | renovação automática — o que este serviço faz | esperar a janela, ou mais uma licença |
 | Escala com o time? | **Não** | **Sim** |
 
 O "desconecta sozinho depois de uma hora" que manda gente comprar conta nova é
-formato de gravação, não falta de cota: o 9Router grava `expiresAt` como string
-ISO onde o consumidor dele espera epoch em milissegundos, e o normalizador
-converte a cada varredura `[FONTE: src/nine_rtksync/normalizer.py:56-66]`.
+formato de gravação, não falta de cota: um `expiresAt` num formato que o gateway
+não lê desliga a renovação do próprio gateway, e o normalizador o regrava como
+texto ISO 8601 a cada varredura `[FONTE: src/nine_rtksync/normalizer.py, normalize_connection_data]`.
 Nenhum dos dois relógios entra na fórmula — mas só um deles se resolve com
 dinheiro.
 

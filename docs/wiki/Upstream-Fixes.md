@@ -40,6 +40,10 @@ ISO. The convention existed; the parser just did not accept what those routes co
 applied to numbers, and is exported so `normalizeExpiresAt()` reuses it — an epoch already stored
 self-heals to ISO on the next refresh.
 
+**What the synchronizer does now:** on every sweep it rewrites an `expiresAt` stored as a number
+or as a numeric string as ISO 8601 text, so the gateway refreshes that row again with or without
+the upstream fix.
+
 ---
 
 ## OmniRoute — numeric epoch expiry broke the token health check
@@ -70,6 +74,9 @@ Two failure modes in `checkConnection()`:
 **Fix:** extract the numeric/string handling into one exported `parseTokenExpiryMs()` and route
 both call sites through it.
 
+**What the synchronizer does now:** OmniRoute is the gateway of the sibling project; what
+OmniRTKSync writes is described below.
+
 ---
 
 ## What we fixed on our side
@@ -78,6 +85,12 @@ both call sites through it.
 numeric epoch in text (`str(expires_at_ms)`) and `test_status = 'ok'` — a value OmniRoute does not
 recognise as healthy. Both are fixed; it now writes ISO-8601 and `'active'`, the gateway's native
 formats.
+
+9RTKSync had the same kind of defect up to 1.0.4: it rewrote every `expiresAt` as a number (epoch
+milliseconds). The rewrites of the gateway in Go and Rust read only RFC 3339 text, and after one
+sweep their own proactive refresh stopped seeing the row. It now writes ISO 8601 text with
+milliseconds and `Z` and leaves text that already carries a zone untouched
+(see [Gateway Variants](Gateway-Variants.md)).
 
 That is the loop worth naming: the sidecar wrote a shape the gateway could not read, so the
 gateway stopped refreshing, so the sidecar had to do all the refreshing. Fixing one side without

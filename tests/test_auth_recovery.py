@@ -256,12 +256,13 @@ class TestRecoveryHashIsNeverLogged(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = os.path.join(tmp, "data.sqlite")
             open(db, "wb").close()
-            argv = ["9rtksync", "--status", "--db-path", db]
+            argv = ["9rtksync", "--daemon", "--db-path", db]
             with unittest.mock.patch("sys.argv", argv), \
                  unittest.mock.patch.object(nine_rtksync_cli, "setup_logging", return_value=LoggerFalso()), \
-                 unittest.mock.patch.object(nine_rtksync_cli, "print_status_table", lambda settings: None):
+                 unittest.mock.patch.object(nine_rtksync_cli, "run_daemon", lambda *args: None):
                 nine_rtksync_cli.main()
 
+        self.assertEqual(len(chamadas), 1, "a credencial gerada tem de ser anunciada")
         for args in chamadas:
             for argumento in args[1:]:
                 # 64 hex e a forma do hash de recuperacao.

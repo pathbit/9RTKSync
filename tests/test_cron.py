@@ -31,7 +31,8 @@ class TestCronScheduler(unittest.TestCase):
         self.assertEqual(status_after["totalRenewals"], 2)
         self.assertEqual(len(status_after["history"]), 1)
         self.assertIsNotNone(status_after["lastRunAt"])
-        self.assertIsNotNone(status_after["nextRunAt"])
+        # Never started: there is no next run to announce.
+        self.assertIsNone(status_after["nextRunAt"])
 
 
 if __name__ == "__main__":

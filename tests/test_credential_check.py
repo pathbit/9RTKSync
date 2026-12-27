@@ -208,7 +208,7 @@ class TestApiKeyProviderIntegration(unittest.TestCase):
         provider = ApiKeyProvider(validate_credentials=True, opener=opener_returning(401))
         conn = self.build("groq", {"apiKey": "revogada", "testStatus": "ok"})
         _, data, msgs = provider.check_and_refresh(conn)
-        self.assertEqual(data["testStatus"], "invalid")
+        self.assertEqual(data["testStatus"], "error")
         self.assertEqual(data["credentialState"], cc.STATE_INVALID)
         self.assertTrue(any("REJECTED" in m for m in msgs))
 
@@ -226,7 +226,7 @@ class TestApiKeyProviderIntegration(unittest.TestCase):
         )
         conn = self.build("groq", {"apiKey": "boa", "testStatus": "ok"})
         _, data, _ = provider.check_and_refresh(conn)
-        self.assertNotEqual(data.get("testStatus"), "invalid")
+        self.assertNotEqual(data.get("testStatus"), "error")
         self.assertEqual(data["credentialState"], cc.STATE_UNREACHABLE)
 
 

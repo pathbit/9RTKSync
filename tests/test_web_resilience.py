@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 import urllib.request
+from http.server import ThreadingHTTPServer
 
 from nine_rtksync.config import Settings
 from nine_rtksync import web as web_server
@@ -22,7 +23,8 @@ class TestHealthzResilience(unittest.TestCase):
         cls.db_path = os.path.join(cls.tmp_dir.name, "data.sqlite")
         with sqlite3.connect(cls.db_path) as conn:
             conn.execute(
-                "CREATE TABLE providerConnections (id TEXT PRIMARY KEY, data TEXT, updatedAt TEXT)"
+                "CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, "
+                "data TEXT, createdAt TEXT, updatedAt TEXT)"
             )
             conn.execute("CREATE TABLE combos (id TEXT PRIMARY KEY, name TEXT, models TEXT)")
 
@@ -128,15 +130,15 @@ class TestQuietHandleError(unittest.TestCase):
     def _capture(self, exc):
         server = self._server_stub()
         printed = []
-        original = web_server.ThreadingHTTPServer.handle_error
-        web_server.ThreadingHTTPServer.handle_error = lambda *a, **k: printed.append(True)
+        original = ThreadingHTTPServer.handle_error
+        ThreadingHTTPServer.handle_error = lambda *a, **k: printed.append(True)
         try:
             try:
                 raise exc
             except type(exc):
                 server.handle_error(None, ("127.0.0.1", 46392))
         finally:
-            web_server.ThreadingHTTPServer.handle_error = original
+            ThreadingHTTPServer.handle_error = original
         return printed
 
     def test_broken_pipe_is_swallowed(self):

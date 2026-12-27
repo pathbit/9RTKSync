@@ -40,10 +40,12 @@ The egress endpoints live in the **`proxyPools`** table and the binding lives
 
 Two consequences worth knowing before you rely on this:
 
-> **A pool that is inactive, deleted or has an empty `proxyUrl` does not raise
-> an error.** The connection silently falls back to the legacy fields, and if
-> those are empty, that account goes back to sharing the host's address. Binding
-> a pool is not enough — the pool has to be usable.
+> **A pool that is inactive, deleted or has an empty `proxyUrl` is not used.**
+> Without `strictProxy` the connection silently falls back to the legacy fields,
+> and if those are empty, that account goes back to sharing the host's address.
+> On 9Router 0.6.5 a connection bound to an inactive pool with `strictProxy` on
+> answered `503`, `Proxy required but none resolved`. Binding a pool is not
+> enough — the pool has to be usable.
 
 > **Pools of type `vercel`, `cloudflare` or `deno` are not HTTP proxies.** They
 > are relays applied by rewriting the base URL, and the resolver deliberately
@@ -64,6 +66,12 @@ That fallback is the one that undoes the whole arrangement: the account you
 isolated goes out through the host's address at the first network hiccup, and
 the only trace is a `console.warn` in the gateway log. **If the point of the
 binding is to keep accounts apart, set `strictProxy` on the pool.**
+
+Measured on 9Router 0.6.5, both held: with the flag on and the proxy stopped,
+chat answered `503` and the provider saw no request; with it off, chat was
+served direct. A pool whose test failed was left inactive, and from then on a
+pool without the flag went direct with the proxy healthy again. The measurement
+is in [Egress Testing](Egress-Testing.md).
 
 ### How to set it up
 
@@ -86,9 +94,9 @@ SELECT c.name AS account,
                      THEN 'legacy (URL on the connection)'
                      ELSE 'SHARED (leaves through the host)' END
          WHEN p.id IS NULL   THEN 'pool missing -> SHARED'
-         WHEN p.isActive = 0 THEN 'pool inactive -> falls back to legacy'
+         WHEN p.isActive = 0 THEN 'pool inactive -> not used'
          WHEN NULLIF(json_extract(p.data,'$.proxyUrl'),'') IS NULL
-                             THEN 'pool has no URL -> falls back to legacy'
+                             THEN 'pool has no URL -> not used'
          ELSE 'bound'
        END AS situation
 FROM providerConnections c
@@ -198,9 +206,11 @@ O `resolveConnectionProxyConfig()` decide nesta ordem:
 
 Duas consequências que vale conhecer antes de confiar nisso:
 
-> **Um pool inativo, apagado ou com `proxyUrl` vazio não gera erro.** A conexão
-> cai silenciosamente para os campos legados e, se eles estiverem vazios, aquela
-> conta volta a dividir o endereço do host. Vincular um pool não basta — ele
+> **Um pool inativo, apagado ou com `proxyUrl` vazio não é usado.** Sem
+> `strictProxy` a conexão cai silenciosamente para os campos legados e, se eles
+> estiverem vazios, aquela conta volta a dividir o endereço do host. No 9Router
+> 0.6.5 a conexão vinculada a um pool inativo com `strictProxy` ligado respondeu
+> `503`, `Proxy required but none resolved`. Vincular um pool não basta — ele
 > precisa estar utilizável.
 
 > **Pools do tipo `vercel`, `cloudflare` ou `deno` não são proxy HTTP.** São
@@ -222,6 +232,12 @@ Essa queda para conexão direta é o que desfaz o arranjo inteiro: a conta que
 você isolou sai pelo endereço do host no primeiro soluço de rede, e o único
 rastro é um `console.warn` no log do gateway. **Se o propósito do vínculo é
 manter as contas separadas, ligue `strictProxy` no pool.**
+
+Medido no 9Router 0.6.5, as duas coisas se confirmaram: com a bandeira ligada e
+o proxy parado, o chat respondeu `503` e o provedor não viu pedido nenhum; com
+ela desligada, o chat foi atendido direto. O pool cujo teste falhou ficou inativo,
+e dali em diante o pool sem a bandeira saiu direto com o proxy de volta ao ar.
+A medição está em [Egress Testing](Egress-Testing.md).
 
 ### Como configurar
 

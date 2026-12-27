@@ -1,20 +1,63 @@
 """Self-healing and format normalization for credentials and rate-limit locks in the gateway store."""
 
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+# Expiry text that every gateway variant reads: 'T' separator, seconds, any
+# fraction digits and an explicit zone (Z or +hh:mm). The rewrites in Go and
+# Rust accept nothing else (RFC 3339), so text in this shape is never rewritten.
+_ZONED_ISO = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})"
+)
+
+
+# The longest lifetime taken at face value: a year. Access tokens live hours or days.
+_MAX_TOKEN_SECONDS = 366 * 24 * 60 * 60
+
+
+def token_lifetime_seconds(value: Any, default: int) -> int:
+    """The `expires_in` a provider sent, as a number or numeric text; `default` when it is unusable.
+
+    A bad value must not lose the tokens that came with it: some providers
+    rotate the refresh token on each renewal, and the old one stops working.
+    """
+    if isinstance(value, bool):
+        return default
+    try:
+        seconds = int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return seconds if 0 < seconds <= _MAX_TOKEN_SECONDS else default
+
+
+def ms_to_iso(ms: Any) -> str:
+    """Render epoch milliseconds as 'YYYY-MM-DDTHH:MM:SS.mmmZ' (UTC, three fraction digits).
+
+    Same shape as JavaScript's toISOString(): it is what the original gateway
+    writes and the only expiry shape that all variants of the family read (a
+    JSON number is never refreshed by the rewrites and breaks two providers of
+    the original). Raises when the instant has no four-digit year.
+    """
+    seconds, millis = divmod(int(ms), 1000)
+    dt = datetime.fromtimestamp(seconds, tz=timezone.utc)
+    return (
+        f"{dt.year:04d}-{dt.month:02d}-{dt.day:02d}"
+        f"T{dt.hour:02d}:{dt.minute:02d}:{dt.second:02d}.{millis:03d}Z"
+    )
+
 
 def parse_iso_or_str_to_ms(val: Any) -> Optional[int]:
     """Convert various values (ISO string, numeric string, int, float) to epoch milliseconds."""
-    if val is None:
+    if val is None or isinstance(val, bool):  # True is an int in Python, and is not second 1
         return None
     if isinstance(val, (int, float)):
-        v = float(val)
-        if v <= 0:
+        try:  # epoch in seconds (e.g. 1.7e9) becomes ms
+            v = float(val)
+            return None if v <= 0 else int(v * 1000) if v < 1e11 else int(v)
+        except (OverflowError, ValueError):  # too large for a float, infinity or NaN
             return None
-        # If epoch in seconds (e.g. 1.7e9), convert to ms
-        return int(v * 1000) if v < 1e11 else int(v)
 
     if isinstance(val, str):
         val = val.strip()
@@ -24,7 +67,7 @@ def parse_iso_or_str_to_ms(val: Any) -> Optional[int]:
         try:
             num = float(val)
             return int(num * 1000) if num < 1e11 else int(num)
-        except ValueError:
+        except (ValueError, OverflowError):
             pass
 
         # Convert ISO 8601 format (e.g. '2026-09-12T11:54:08.336Z')
@@ -49,7 +92,9 @@ def parse_iso_or_str_to_ms(val: Any) -> Optional[int]:
 def normalize_connection_data(raw_data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any], List[str]]:
     """
     Inspect connection data dictionary and apply self-healing:
-    1. Fix expiresAt stored as an ISO string by the gateway to numeric epoch in ms.
+    1. Rewrite an expiresAt that some gateway variant cannot read (number, numeric
+       string, text without zone or with a space separator) as ISO 8601 text with
+       milliseconds and Z. Text that already has 'T' and a zone is left untouched.
     2. Remove rate-limit locks (rateLimitedUntil) if cooldown has elapsed.
     3. Clear legacy backoffLevel penalties.
 
@@ -62,27 +107,28 @@ def normalize_connection_data(raw_data: Dict[str, Any]) -> Tuple[bool, Dict[str,
 
     # 1. Normalization of expiresAt
     expires_at = data.get("expiresAt")
-    if isinstance(expires_at, str):
-        converted_ms = parse_iso_or_str_to_ms(expires_at)
-        if converted_ms and converted_ms != expires_at:
-            data["expiresAt"] = converted_ms
+    already_readable = isinstance(expires_at, str) and _ZONED_ISO.fullmatch(expires_at)
+    if expires_at is not None and not isinstance(expires_at, bool) and not already_readable:
+        # Zero, negative, boolean or unreadable values are left exactly as they
+        # are: there is no instant to write, and inventing one would be a lie.
+        try:
+            converted_ms = parse_iso_or_str_to_ms(expires_at)
+            canonical = ms_to_iso(converted_ms) if converted_ms and converted_ms > 0 else None
+        except (TypeError, ValueError, OverflowError, OSError):
+            canonical = None
+        if canonical:
+            data["expiresAt"] = canonical
             modified = True
-            notes.append(f"expiresAt converted from ISO string ({expires_at[:24]}) to numeric ms ({converted_ms})")
-    elif expires_at is not None and isinstance(expires_at, (int, float)) and expires_at < 1e11:
-        # Seconds converted to ms
-        ms = int(expires_at * 1000)
-        data["expiresAt"] = ms
-        modified = True
-        notes.append(f"expiresAt converted from seconds ({expires_at}) to milliseconds ({ms})")
+            notes.append(f"expiresAt normalized to ISO 8601 text ({str(expires_at)[:32]} -> {canonical})")
 
     # If expiresAt is missing but expiresIn exists
     if "expiresAt" not in data and "expiresIn" in data:
         try:
             exp_in = int(data["expiresIn"])
-            computed_ms = now_ms + (exp_in * 1000)
-            data["expiresAt"] = computed_ms
+            computed = ms_to_iso(now_ms + (exp_in * 1000))
+            data["expiresAt"] = computed
             modified = True
-            notes.append(f"expiresAt derived from expiresIn (+{exp_in}s): {computed_ms}")
+            notes.append(f"expiresAt derived from expiresIn (+{exp_in}s): {computed}")
         except Exception:
             pass
 
