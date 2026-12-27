@@ -18,6 +18,7 @@ from .gateway import (
     banco_sem_permissao,
     banco_utilizavel,
     credencial_protegida,
+    empty_envelope,
     get_all_connections,
     linha_no_cofre,
     update_connection_data,
@@ -278,9 +279,13 @@ class SyncEngine:
                 # copied over it, nothing is renewed or probed and no status is
                 # written. Its plain fields were normalized above like those of
                 # any other row.
-                if linha_no_cofre(self.settings.db_path, conn.id) or any(
-                    credencial_protegida(conn.data.get(name)) for name in CREDENTIAL_FIELDS
-                ):
+                protected = [
+                    conn.data.get(name) for name in CREDENTIAL_FIELDS
+                    if credencial_protegida(conn.data.get(name))
+                ]
+                # A local instance with no key has nothing to protect: it is still probed.
+                keyless_local = conn.is_local and all(empty_envelope(value) for value in protected)
+                if linha_no_cofre(self.settings.db_path, conn.id) or (protected and not keyless_local):
                     encrypted += 1
                     conn_detail["actions"].append(ENCRYPTED_BY_GATEWAY)
                     summary["details"].append(conn_detail)
