@@ -87,6 +87,7 @@ VARIAVEIS_DE_TERCEIROS = {
     # porque e o nome que o operador precisa por (ou nao por) no gateway dele:
     "LITELLM_RUST_FIRST",  # imagem oficial do LiteLLM: gateway Rust na frente do proxy Python
     "ROUTER_MASTER_KEY",  # 9RouterX e 9router-go: liga o cofre de credenciais do gateway
+    "ALLOW_PRIVATE_NETWORKING",  # 9RouterX: allows private upstream addresses on the gateway
     "DISABLE_BACKGROUND_TOKEN_REFRESH",  # 9router-rs: desliga a renovacao em segundo plano
     "OMNIROUTE_DATA_DIR",  # omniroute-rust: pasta dos arquivos JSON de estado
     "DATABASE_URL",  # 9router-go: com postgres:// o gateway nao usa o arquivo SQLite

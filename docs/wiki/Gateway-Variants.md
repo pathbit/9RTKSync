@@ -63,6 +63,9 @@ block needs none. On any gateway, `COMBOS_SYNC_ENABLED=0` leaves the gateway's c
   other blocks that set this `user:`.
 - `HOSTNAME`, `NEXT_PUBLIC_BASE_URL`, `NODE_ENV`, `REQUIRE_API_KEY` and `REQUIRE_LOGIN` have no effect on this gateway.
 - With only the image changed the gateway does not start: `mkdir /app/data/db: permission denied`.
+- To reach a local model server such as Ollama, set `ALLOW_PRIVATE_NETWORKING=true` on the gateway.
+  It turns off the gateway's private-address check for every upstream, not only yours.
+- A connection with no key still needs any placeholder key, or chat answers `502 has no API key`.
 
 ### 9router-go
 
@@ -81,6 +84,7 @@ block needs none. On any gateway, `COMBOS_SYNC_ENABLED=0` leaves the gateway's c
 - `command: ["serve"]` starts the server without the image's interactive menu.
 - Keep `PORT=20128` (the image's default is 20130) and `DATA_DIR=/app/data`.
 - This gateway ignores `REQUIRE_LOGIN=false` and `REQUIRE_API_KEY=false`: both stay required.
+- A connection with no key still needs any placeholder key, or chat answers `502 has no API key`.
 
 ### 9router-rs
 
@@ -137,6 +141,8 @@ depends on it; synchronization, combos and `/healthz` do not.
 
 ## Limits that no setting changes
 
+- **`[ok] active` on a local instance means the instance answers.** The synchronizer probes it
+  directly, so a gateway that refuses to forward to it still shows the connection as active.
 - **Credential vault of the Go rewrites.** With `ROUTER_MASTER_KEY`, 9RouterX and 9router-go move
   the secrets out of `data` into `secretCiphertext`, `tokenCiphertext` and `refreshCiphertext`.
   Nothing is damaged and the gateway keeps using the credentials, but the synchronizer cannot
@@ -300,6 +306,11 @@ estão ([Configuration](Configuration.md)).
   ([Configuration](Configuration.md), `HOST_HOME`). O mesmo vale para os outros blocos com este `user:`.
 - `HOSTNAME`, `NEXT_PUBLIC_BASE_URL`, `NODE_ENV`, `REQUIRE_API_KEY` e `REQUIRE_LOGIN` não têm efeito neste gateway.
 - Só com a imagem trocada o gateway não sobe: `mkdir /app/data/db: permission denied`.
+- Para alcançar um servidor de modelos local, como o Ollama, defina `ALLOW_PRIVATE_NETWORKING=true`
+  no gateway. Isso desliga a verificação de endereço privado do gateway para todos os destinos, não
+  só o seu.
+- Uma conexão sem chave ainda precisa de uma chave qualquer, senão o chat responde
+  `502 has no API key`.
 
 ### 9router-go
 
@@ -318,6 +329,8 @@ estão ([Configuration](Configuration.md)).
 - `command: ["serve"]` sobe o servidor sem o menu interativo da imagem.
 - Mantenha `PORT=20128` (o padrão da imagem é 20130) e `DATA_DIR=/app/data`.
 - Este gateway ignora `REQUIRE_LOGIN=false` e `REQUIRE_API_KEY=false`: os dois continuam exigidos.
+- Uma conexão sem chave ainda precisa de uma chave qualquer, senão o chat responde
+  `502 has no API key`.
 
 ### 9router-rs
 
@@ -374,6 +387,8 @@ nunca entra em log nem é desenhado. Só esse cartão depende dela; a sincroniza
 
 ## Limites que nenhuma configuração muda
 
+- **`[ok] active` numa instância local significa que a instância responde.** O sincronizador a
+  consulta direto, então a conexão aparece ativa mesmo que o gateway se recuse a repassar para ela.
 - **Cofre de credenciais das reescritas em Go.** Com `ROUTER_MASTER_KEY`, o 9RouterX e o
   9router-go tiram os segredos de `data` e os põem em `secretCiphertext`, `tokenCiphertext` e
   `refreshCiphertext`. Nada é danificado e o gateway continua usando as credenciais, mas o
