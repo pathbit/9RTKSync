@@ -320,7 +320,8 @@ CREDENTIAL_FIELDS = ("accessToken", "refreshToken", "apiKey", "clientSecret")
 
 def _tipo_protegido(data: Dict[str, Any]) -> str:
     """"oauth" ou "api_key" quando um campo de credencial está cifrado em `data`; senão ""."""
-    if not any(credencial_protegida(data.get(nome)) for nome in CREDENTIAL_FIELDS):
+    values = [data.get(nome) for nome in CREDENTIAL_FIELDS]
+    if not any(credencial_protegida(v) and not empty_envelope(v) for v in values):
         return ""
     return "oauth" if data.get("accessToken") or data.get("refreshToken") else "api_key"
 
@@ -572,6 +573,20 @@ def credencial_protegida(valor: Any) -> bool:
         except ValueError:
             return False
     return isinstance(valor, dict) and all(chave in valor for chave in CHAVES_DO_ENVELOPE)
+
+
+def empty_envelope(value: Any) -> bool:
+    """True for an envelope that encrypts nothing.
+
+    One variant stores an envelope with an empty ``data`` for a connection that
+    has no key at all. There is no credential behind it, so it must not take a
+    keyless local instance out of the health check.
+    """
+    if not credencial_protegida(value) or looks_encrypted(value):
+        return False
+    if isinstance(value, str):
+        value = json.loads(value)
+    return value.get("data") == ""
 
 
 # O que algumas variantes do gateway guardam na coluna ``key`` no lugar do

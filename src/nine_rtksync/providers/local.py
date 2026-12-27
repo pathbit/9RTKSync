@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..credential_check import STATE_UNREACHABLE
+from ..gateway import credencial_protegida
 from ..identidade import NOME_DO_PRODUTO
 from ..models import ConnectionRecord
 from .base import BaseProvider
@@ -126,7 +127,9 @@ class LocalProvider(BaseProvider):
         # stays where it is; the normalizer already removes the expired ones.
 
         # Discover the models the local instance serves, so the panel can show them.
-        models, probe_error = self.discover_models(conn.base_url or "", conn.api_key or "")
+        # An envelope is never a bearer: a keyless connection is probed without one.
+        api_key = "" if credencial_protegida(conn.api_key) else conn.api_key or ""
+        models, probe_error = self.discover_models(conn.base_url or "", api_key)
         now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
         # Erro vazio significa que a instancia respondeu -- com catalogo cheio ou

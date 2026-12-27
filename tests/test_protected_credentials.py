@@ -19,7 +19,12 @@ import unittest.mock
 
 from nine_rtksync.config import Settings
 from nine_rtksync.daemon import ENCRYPTED_BY_GATEWAY, SyncEngine
-from nine_rtksync.gateway import credencial_protegida, get_active_api_key, get_all_connections
+from nine_rtksync.gateway import (
+    credencial_protegida,
+    empty_envelope,
+    get_active_api_key,
+    get_all_connections,
+)
 from nine_rtksync.logs import get_logger
 from nine_rtksync.providers import ApiKeyProvider, GenericOAuthProvider, GoogleProvider, LocalProvider
 from nine_rtksync.render import render_refresh_reason
@@ -28,6 +33,8 @@ ENVELOPE = {"v": 1, "iv": "ZmFrZS1pdi0wMDAw", "tag": "ZmFrZS10YWctMDAwMA==", "da
 # The variant that uses the envelope stores it as JSON text inside the field.
 ENVELOPE_TEXT = json.dumps(ENVELOPE, separators=(",", ":"))
 ENC_TEXT = "enc:v1:00112233445566778899aabbccddeeff:00:00112233445566778899aabbccddeeff"
+# What that variant stores for a connection with no key: an envelope that encrypts nothing.
+EMPTY_ENVELOPE_TEXT = json.dumps({**ENVELOPE, "data": ""}, separators=(",", ":"))
 
 
 class TestThePredicate(unittest.TestCase):
@@ -377,6 +384,40 @@ class TestAProtectedGatewayKeyIsNotABearer(unittest.TestCase):
         con.close()
 
         self.assertEqual(get_active_api_key(db_path), "sk-FAKE-plain-0000000000")
+
+
+class TestAKeylessLocalInstanceIsStillProbed(CycleCase):
+    def seed_local(self, row_id="p-keyless", provider="ollama-local", url="http://127.0.0.1:11434"):
+        self.seed(row_id, provider, apiKey=EMPTY_ENVELOPE_TEXT,
+                  providerSpecificData={"baseUrl": url})
+
+    def test_only_an_envelope_with_no_data_is_empty(self):
+        self.assertTrue(empty_envelope(EMPTY_ENVELOPE_TEXT))
+        for value in (ENVELOPE, ENVELOPE_TEXT, ENC_TEXT, "", None, "sk-FAKE-plain-0000000000"):
+            with self.subTest(value=value):
+                self.assertFalse(empty_envelope(value))
+
+    def test_it_is_probed_without_a_key_and_the_field_is_kept(self):
+        self.seed_local()
+
+        _, requests, warnings = self.run_cycle()
+
+        self.assertEqual([r.get_full_url() for r in requests], ["http://127.0.0.1:11434/api/tags"])
+        self.assertIsNone(requests[0].get_header("Authorization"))
+        self.assertEqual(warnings, [])
+        stored = self.stored("p-keyless")
+        self.assertEqual(stored["apiKey"], EMPTY_ENVELOPE_TEXT)
+        self.assertEqual(stored["testStatus"], "unreachable")
+        [connection] = get_all_connections(self.db_path)
+        self.assertEqual(connection.encrypted_credential, "")
+
+    def test_a_hosted_account_with_an_empty_envelope_is_left_alone(self):
+        self.seed("p-hosted", "groq", apiKey=EMPTY_ENVELOPE_TEXT)
+
+        _, requests, _ = self.run_cycle()
+
+        self.assertEqual(requests, [])
+        self.assertEqual(self.stored("p-hosted"), {"apiKey": EMPTY_ENVELOPE_TEXT})
 
 
 if __name__ == "__main__":
