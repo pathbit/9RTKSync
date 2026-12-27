@@ -10,7 +10,7 @@ if ! command -v docker >/dev/null 2>&1; then
     exit 1
 fi
 
-docker run --rm -v "$(pwd)":/app -w /app -e PYTHONPATH=/app/src python:3.14-alpine python3 -m unittest discover -s tests -p "test_*.py"
+docker run --rm --label com.docker.compose.project=9rtksync-test -v "$(pwd)":/app -w /app -e PYTHONPATH=/app/src python:3.14-alpine python3 -m unittest discover -s tests -p "test_*.py"
 
 echo "======================================================================"
 echo "✅ All tests passed successfully inside the container!"
