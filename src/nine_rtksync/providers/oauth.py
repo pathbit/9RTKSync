@@ -6,8 +6,10 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..discovery import same_account
 from ..models import ConnectionRecord
-from .base import BaseProvider
+from ..normalizer import ms_to_iso, token_lifetime_seconds
+from .base import BaseProvider, open_without_redirects
 
 
 class GenericOAuthProvider(BaseProvider):
@@ -37,11 +39,14 @@ class GenericOAuthProvider(BaseProvider):
         # 1. Check if matching credential was discovered on host
         if self.discovery:
             local = self.discovery.get_credential_for_provider(conn.provider)
+            if local and local.get("accessToken") and not same_account(data, conn.columns.get("email"), local):
+                messages.append("The login found on this host is not this account's: not applied")
+                local = None
             if local and local.get("accessToken") and local.get("accessToken") != data.get("accessToken"):
                 data["accessToken"] = local["accessToken"]
                 if local.get("refreshToken"):
                     data["refreshToken"] = local["refreshToken"]
-                data["expiresAt"] = now_ms + (3599 * 1000)
+                data["expiresAt"] = ms_to_iso(now_ms + (3599 * 1000))
                 data["testStatus"] = "active"
                 src = local.get("source_path", "host")
                 messages.append(f"Token synchronized from host local credential ({src})")
@@ -89,16 +94,16 @@ class GenericOAuthProvider(BaseProvider):
                     },
                     method="POST",
                 )
-                with urllib.request.urlopen(req, timeout=15.0) as resp:
+                with open_without_redirects(req, timeout=15.0) as resp:
                     res_data = json.loads(resp.read().decode("utf-8"))
                     new_token = res_data.get("access_token") or res_data.get("accessToken")
-                    if new_token:
+                    if isinstance(new_token, str) and new_token.strip():
                         data["accessToken"] = new_token
                         if res_data.get("refresh_token"):
                             data["refreshToken"] = res_data["refresh_token"]
                         now_ms = int(time.time() * 1000)
-                        exp_in = int(res_data.get("expires_in", 3600))
-                        data["expiresAt"] = now_ms + (exp_in * 1000)
+                        exp_in = token_lifetime_seconds(res_data.get("expires_in"), 3600)
+                        data["expiresAt"] = ms_to_iso(now_ms + (exp_in * 1000))
                         data["testStatus"] = "active"
                         messages.append(f"OAuth token renewed successfully via endpoint ({exp_in}s)")
                         return True, data, messages

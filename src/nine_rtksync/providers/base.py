@@ -1,9 +1,25 @@
 """Base interface for authentication and credential providers."""
 
+import urllib.request
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..models import ConnectionRecord
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A 3xx comes back as an error: a token answered by another address is never stored."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def open_without_redirects(request: urllib.request.Request, timeout: float) -> Any:
+    """`urlopen` for the renewal requests, without following redirects."""
+    return _OPENER.open(request, timeout=timeout)
 
 
 class BaseProvider(ABC):

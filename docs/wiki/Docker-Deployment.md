@@ -13,17 +13,28 @@ Official multi-architecture Docker images (`linux/amd64` and `linux/arm64`) are 
 Use a numeric tag to pin a release or `:latest` to follow the newest stable release. A pull request to `main` runs CI. The release workflow publishes the image from the version tag. Find the current release tag in the [latest GitHub Release](https://github.com/pathbit/9RTKSync/releases/latest). To pin Compose, use the same numeric tag in its `image` field.
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.0.4
+docker pull ghcr.io/pathbit/9rtksync:1.1.0
 docker pull ghcr.io/pathbit/9rtksync:latest
-docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.0.4
+docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.1.0
 ```
 
 The manifest lists `linux/amd64` and `linux/arm64`. Its `Digest` should match the value in the GitHub Release notes.
 
 For rollback, pull the previously deployed numeric tag.
 
-> [!NOTE]
-> **GHCR Visibility & Permissions**: GitHub Container Registry packages in organizations default to Private upon initial push. If `docker pull` returns `unauthorized`, an organization administrator must navigate to `github.com/orgs/pathbit/packages/container/9rtksync/settings` and set the package visibility to **Public**.
+---
+
+## Upgrading to 1.1.0
+
+What may need an action from you:
+
+- **Host logins** reach only the 9Router connection of the same account (same e-mail or refresh token), and host API keys are no longer written: add them in 9Router.
+- **Native installs**: `HOST_HOME` is now used as it is. Remove `HOST_HOME=/host` from an environment copied from `.env.example`.
+- **`--status`** exits 1 when the database can be read but not written.
+- **Pinned images**: the example compose runs `decolua/9router:0.6.5` and `headroom:0.46.0` instead of `latest`. If yours already runs a newer release, keep your tag.
+- **Panel host name.** A panel reached by a name with a dot (`panel.example.com`) needs that name in `ALLOWED_HOSTS`. IP addresses, names without a dot and the single sign-on public address are still accepted.
+- **Scripts that reuse a session cookie** must send `Origin` on their POSTs, and a password change made with a session asks for the current password. Scripts using Basic Auth need nothing.
+- **Local login off** (single sign-on): Basic Auth accepts only the recovery credential, no longer the local password.
 
 ---
 
@@ -35,22 +46,27 @@ If you already have a 9Router instance running on your host machine or network:
 docker run -d \
   --name 9rtk-sync \
   --restart unless-stopped \
+  --user 1000:1000 \
   -p 127.0.0.1:9091:9090 \
   -v 9router_data:/app/data \
-  -v "${HOME}:/root/host:ro" \
+  -v "${HOME}:/host:ro" \
   -v 9rtksync_logs:/app/logs \
   -e DB_PATH=/app/data/db/data.sqlite \
+  -e LOG_DIR=/app/logs \
   -e ROUTER_URL=http://host.docker.internal:20128 \
   -e DASHBOARD_USER=admin \
   -e DASHBOARD_PASSWORD=your-secure-password \
   ghcr.io/pathbit/9rtksync:latest
 ```
 
+`9router_data` stands for the volume or folder that holds your 9Router's `db/data.sqlite`; the
+example stack names it `9rtksync-stack_9router_data`.
+
 ---
 
 ## 3. Production Deployment with Docker Compose
 
-The standard production setup runs 9Router (gateway) and 9RTKSync (synchronizer) on an isolated internal management network (`9rtksync-net`), with optional shared inference networking (`rtk-inference-net`).
+The standard production setup runs 9Router (gateway) and 9RTKSync (synchronizer) on an isolated internal management network (`9rtksync-net`), and on the shared inference network `rtk-inference-net`, which must exist before the stack starts (`docker network create rtk-inference-net`). The example runs the original gateway image with `user: "1000:1000"` on the synchronizer; for a fork or a rewrite, [Gateway Variants](Gateway-Variants.md) has the `image`, `user:` and paths to change.
 
 ### Step 1: Initialize Configuration
 
@@ -133,66 +149,20 @@ While Headroom compresses what the LLM *reads*, Caveman minimizes what the LLM *
 
 ## 5. Remote Access: Cloudflare Tunnel & Tailscale
 
-By default, ports are bound to `127.0.0.1` for loopback security. When you need remote access from laptops, mobile devices, or team members, enable Cloudflare Tunnel or Tailscale.
-
-> [!WARNING]
-> **Security Prerequisite**: Before enabling any public tunnel or remote exposure, you **must** set:
-> 1. `REQUIRE_LOGIN=true` (with a strong custom password)
-> 2. `REQUIRE_API_KEY=true` (for coding tool authentication)
-> Exposing the gateway without these settings allows anyone with the URL to consume your LLM balances.
-
-### Option A: Cloudflare Quick Tunnel (Ephemeral URL)
-
-Useful for temporary demonstrations and remote testing without domain setup:
+Ports are bound to `127.0.0.1`. Read [Remote Access](Remote-Access.md) before enabling either
+profile: in the wrong order, anyone who reaches the address can spend your LLM balances.
 
 ```bash
+# Public URL through Cloudflare. Without TUNNEL_TOKEN it is a quick tunnel, and
+# `docker logs 9rtk-tunel` shows the address. With TUNNEL_TOKEN in .env it is your
+# named tunnel, routed as configured at Cloudflare.
 docker compose -f docker-compose.example.yml --profile tunel up -d
+
+# Joins your tailnet with TS_AUTHKEY from .env, and publishes nothing on it.
+docker compose -f docker-compose.example.yml --profile tailnet up -d
 ```
 
-View the generated `https://...trycloudflare.com` URL in container logs:
-
-```bash
-docker logs 9rtk-tunel
-```
-
-Alternatively, click the **Tunnel** button directly in the 9Router Web UI (API Endpoint screen).
-
-### Option B: Cloudflare Named Tunnel (Persistent Domain)
-
-For permanent custom domains (`router.yourdomain.com`) with Cloudflare Zero Trust:
-
-1. Create a tunnel in the Cloudflare Zero Trust dashboard.
-2. Add your tunnel token to `.env`:
-   ```bash
-   TUNNEL_TOKEN=eyJhIjoi...
-   ```
-3. Start the tunnel profile:
-   ```bash
-   docker compose -f docker-compose.example.yml --profile tunel up -d
-   ```
-
-### Option C: Tailscale (Private Zero-Trust Tailnet — Recommended)
-
-The safest method: your gateway joins your private tailnet and is never exposed to the public internet.
-
-1. Generate an ephemeral or reusable auth key at `https://login.tailscale.com/admin/settings/keys`.
-2. Add `TS_AUTHKEY` to `.env`:
-   ```bash
-   TS_AUTHKEY=tskey-auth-...
-   ```
-3. Start the tailnet container:
-   ```bash
-   docker compose -f docker-compose.example.yml --profile tailnet up -d
-   ```
-4. Access via MagicDNS at `http://9rtk:20128` or Tailscale IP `100.x.y.z:20128`.
-
-You can also use the native **Tailscale** button in the 9Router dashboard or install Tailscale directly on the host machine:
-
-```bash
-curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up
-tailscale ip -4
-```
+Neither profile was run for this page.
 
 ---
 
@@ -204,10 +174,9 @@ Verify the status of all services:
 docker compose -f docker-compose.example.yml ps
 ```
 
-The synchronizer exposes `/healthz` on port 9090 (host 9091):
-- `OK` (HTTP 200): Synchronizer active and gateway reachable.
-- `DATABASE_NOT_READY` (HTTP 503): Database path not found.
-- `ROUTER_SERVICE_UNREACHABLE` (HTTP 503): Gateway not answering.
+The synchronizer exposes `/healthz` on port 9090 (host 9091): `200 OK`, `503 DATABASE_NOT_READY`
+or `503 ROUTER_SERVICE_UNREACHABLE`. What each one means is in
+[Troubleshooting](Troubleshooting.md#healthz-answers-503).
 
 ---
 
@@ -222,17 +191,26 @@ Guia completo para implantar o **9RTKSync** e o **9Router** via Docker e Docker 
 As imagens oficiais para `linux/amd64` e `linux/arm64` são publicadas no GitHub Container Registry. Use a tag numérica para fixar uma release ou `:latest` para acompanhar a versão estável mais recente. Pull requests para `main` passam pelo CI. O fluxo de release publica a imagem a partir da tag da versão. Consulte a [última release no GitHub](https://github.com/pathbit/9RTKSync/releases/latest) para ver a tag atual. No Compose, fixe a mesma tag no campo `image`.
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.0.4
+docker pull ghcr.io/pathbit/9rtksync:1.1.0
 docker pull ghcr.io/pathbit/9rtksync:latest
-docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.0.4
+docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.1.0
 ```
 
 O manifesto lista `linux/amd64` e `linux/arm64`. O campo `Digest` deve coincidir com o valor nas notas da release no GitHub.
 
 Para reverter, use a tag numérica que estava em produção.
 
-> [!NOTE]
-> **Visibilidade no GHCR**: Por padrão de segurança do GitHub, pacotes criados sob organizações nascem com visibilidade Privada. Se o comando `docker pull` responder com `unauthorized`, o administrador da organização no GitHub deve acessar as configurações do pacote (`github.com/orgs/pathbit/packages/container/9rtksync/settings`) e alterar a visibilidade para **Public**.
+## Atualizando para a 1.1.0
+
+O que pode pedir uma ação sua:
+
+- **Logins do host** só chegam à conexão do 9Router da mesma conta (mesmo e-mail ou mesmo refresh token), e chaves de API do host não são mais gravadas: cadastre-as no 9Router.
+- **Instalação nativa**: o `HOST_HOME` passa a ser usado como está. Remova `HOST_HOME=/host` de um ambiente copiado do `.env.example`.
+- **`--status`** sai com 1 quando o banco pode ser lido mas não gravado.
+- **Imagens fixadas**: o compose de exemplo usa `decolua/9router:0.6.5` e `headroom:0.46.0` em vez de `latest`. Se a sua instalação já roda uma versão mais nova, mantenha a sua tag.
+- **Nome de host do painel.** Um painel acessado por um nome com ponto (`painel.exemplo.com`) precisa desse nome em `ALLOWED_HOSTS`. Endereços IP, nomes sem ponto e o endereço público do login único continuam aceitos.
+- **Scripts que reaproveitam o cookie de sessão** precisam enviar `Origin` nos POSTs, e a troca de senha feita com sessão pede a senha atual. Scripts com Basic Auth não precisam de nada.
+- **Login local desligado** (login único): o Basic Auth aceita somente a credencial de recuperação, não mais a senha local.
 
 ## 2. Implantação Rápida com Docker Run
 
@@ -242,16 +220,21 @@ Para executar o sincronizador apontando para um 9Router já existente:
 docker run -d \
   --name 9rtk-sync \
   --restart unless-stopped \
+  --user 1000:1000 \
   -p 127.0.0.1:9091:9090 \
   -v 9router_data:/app/data \
-  -v "${HOME}:/root/host:ro" \
+  -v "${HOME}:/host:ro" \
   -v 9rtksync_logs:/app/logs \
   -e DB_PATH=/app/data/db/data.sqlite \
+  -e LOG_DIR=/app/logs \
   -e ROUTER_URL=http://host.docker.internal:20128 \
   -e DASHBOARD_USER=admin \
   -e DASHBOARD_PASSWORD=sua-senha-segura \
   ghcr.io/pathbit/9rtksync:latest
 ```
+
+`9router_data` é o volume ou a pasta que guarda o `db/data.sqlite` do seu 9Router; a stack de
+exemplo o chama de `9rtksync-stack_9router_data`.
 
 ## 3. Implantação Completa com Docker Compose
 
@@ -265,6 +248,8 @@ docker compose -f docker-compose.example.yml up -d
 
 Acesse o painel web em: **http://localhost:9091**
 
+O exemplo usa a imagem do gateway original e `user: "1000:1000"` no sincronizador; para um fork ou uma reescrita, [Variantes de gateway](Gateway-Variants.md#em-português) traz a `image`, o `user:` e os caminhos a trocar.
+
 ## 4. Otimização de Tokens: Headroom e Caveman
 
 A combinação de **Headroom** e **Caveman** atua em duas frentes complementares:
@@ -277,21 +262,41 @@ A combinação de **Headroom** e **Caveman** atua em duas frentes complementares
 
 ## 5. Acesso Remoto: Cloudflare Tunnel e Tailscale
 
-Regra essencial de segurança: antes de expor qualquer rota, ative `REQUIRE_LOGIN=true` e `REQUIRE_API_KEY=true`.
+As portas ficam em `127.0.0.1`. Leia [Acesso remoto](Remote-Access.md#em-português) antes de
+ligar qualquer um dos perfis: na ordem errada, quem alcançar o endereço gasta as suas contas.
 
-- **Cloudflare Tunnel Rápido:** `docker compose -f docker-compose.example.yml --profile tunel up -d` (ou clique no botão `Tunnel` no painel do 9Router).
-- **Cloudflare Tunnel Nomeado:** Preencha `TUNNEL_TOKEN` no `.env` e suba o perfil `tunel`.
-- **Tailscale (VPN Privada):** Preencha `TS_AUTHKEY` no `.env` e execute `docker compose -f docker-compose.example.yml --profile tailnet up -d` (ou utilize o botão `Tailscale` do 9Router).
+```bash
+# URL pública pela Cloudflare. Sem TUNNEL_TOKEN é um quick tunnel, e
+# `docker logs 9rtk-tunel` mostra o endereço. Com TUNNEL_TOKEN no .env é o seu túnel
+# nomeado, roteado como estiver configurado na Cloudflare.
+docker compose -f docker-compose.example.yml --profile tunel up -d
 
+# Entra na sua tailnet com o TS_AUTHKEY do .env e não publica nada nela.
+docker compose -f docker-compose.example.yml --profile tailnet up -d
+```
+
+Nenhum dos dois perfis foi executado para esta página.
 
 ## Imágenes oficiales y versión fija
 
 Las imágenes de GitHub Container Registry admiten `linux/amd64` y `linux/arm64`. Usa una etiqueta numérica para fijar una versión o `:latest` para seguir la versión estable más reciente. Las solicitudes de cambio a `main` pasan por CI. El flujo de publicación toma la imagen de la etiqueta de versión. Consulta la [última versión de GitHub](https://github.com/pathbit/9RTKSync/releases/latest) para conocer la etiqueta actual. En Compose, fija la misma etiqueta numérica en el campo `image`. Para volver a una versión previa, usa la etiqueta numérica que estaba en producción.
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.0.4
+docker pull ghcr.io/pathbit/9rtksync:1.1.0
 docker pull ghcr.io/pathbit/9rtksync:latest
-docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.0.4
+docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.1.0
 ```
 
 El manifiesto enumera `linux/amd64` y `linux/arm64`. El campo `Digest` debe coincidir con el valor de las notas de la versión en GitHub.
+
+## Actualizar a 1.1.0
+
+Lo que puede requerir una acción por tu parte:
+
+- **Los inicios de sesión del host** solo llegan a la conexión de 9Router de la misma cuenta (mismo correo o mismo refresh token), y las claves de API del host ya no se escriben: añádelas en 9Router.
+- **Instalación nativa**: `HOST_HOME` se usa tal como está. Quita `HOST_HOME=/host` de un entorno copiado de `.env.example`.
+- **`--status`** termina con 1 cuando la base de datos se puede leer pero no escribir.
+- **Imágenes fijadas**: el compose de ejemplo usa `decolua/9router:0.6.5` y `headroom:0.46.0` en lugar de `latest`. Si tu instalación ya ejecuta una versión más nueva, conserva tu etiqueta.
+- **Nombre de host del panel.** Un panel al que se accede por un nombre con punto (`panel.ejemplo.com`) necesita ese nombre en `ALLOWED_HOSTS`. Las direcciones IP, los nombres sin punto y la dirección pública del inicio de sesión único se siguen aceptando.
+- **Los scripts que reutilizan la cookie de sesión** deben enviar `Origin` en sus POST, y el cambio de contraseña hecho con una sesión pide la contraseña actual. Los scripts con Basic Auth no necesitan nada.
+- **Inicio de sesión local desactivado** (inicio de sesión único): Basic Auth solo acepta la credencial de recuperación, ya no la contraseña local.

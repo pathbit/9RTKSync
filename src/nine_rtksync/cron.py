@@ -48,6 +48,8 @@ class CronScheduler:
         self.is_running = False
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
+        # Set to restart the wait of the loop: a manual run, or stop().
+        self._wake = threading.Event()
         self._lock = threading.Lock()
 
         # Metricas de execucao
@@ -65,6 +67,7 @@ class CronScheduler:
                 return
             self.is_running = True
             self._stop_event.clear()
+            self._wake.clear()
             self._update_next_run(self.interval_seconds)
             self._thread = threading.Thread(target=self._run_loop, name=self.name, daemon=True)
             self._thread.start()
@@ -74,10 +77,15 @@ class CronScheduler:
         with self._lock:
             self.is_running = False
             self._stop_event.set()
+            self.next_run_at = None
+        self._wake.set()
 
     def trigger_now(self) -> Dict[str, Any]:
         """Dispara um ciclo de sincronizacao agora, de forma sincrona."""
-        return self._execute_cycle(reason="manual_trigger")
+        entry = self._execute_cycle(reason="manual_trigger")
+        # The panel shows the next run a full interval from now: the loop waits that long.
+        self._wake.set()
+        return entry
 
     def get_status(self) -> Dict[str, Any]:
         """Retrato detalhado do agendador para a API e para o painel."""
@@ -131,7 +139,9 @@ class CronScheduler:
             self.history.append(entry)
             if len(self.history) > 50:
                 self.history.pop(0)
-            self._update_next_run(self.interval_seconds)
+            # Only a running scheduler has a next run to announce.
+            if self.is_running:
+                self._update_next_run(self.interval_seconds)
 
         get_logger().info(
             f"[CRON] Ciclo concluido em {duration_ms}ms: {total} contas avaliadas, "
@@ -142,8 +152,8 @@ class CronScheduler:
     def _run_loop(self):
         self._execute_cycle(reason="startup")
         while not self._stop_event.is_set():
-            interrupted = self._stop_event.wait(timeout=self.interval_seconds)
-            if interrupted:
-                break
+            if self._wake.wait(timeout=self.interval_seconds):
+                self._wake.clear()
+                continue
             if self.is_running:
                 self._execute_cycle(reason="scheduled_interval")

@@ -31,6 +31,8 @@ docker compose --env-file .env -f docker-compose.example.yml up -d
 
 O primeiro comando deve terminar sem erros. Após a inicialização, abra o painel em `http://127.0.0.1:9091`. O endpoint `/healthz` deve responder com HTTP 200 quando o 9Router estiver pronto e acessível ao sincronizador.
 
+Usa um fork ou uma reescrita do 9Router? [Variantes de gateway](docs/wiki/Gateway-Variants.md#em-português) diz quais funcionam e o que configurar.
+
 **Guias dos kits de agentes.** [Português (Brasil)](docs/agent-tools.md) · [English](docs/agent-tools.en.md) · [Español](docs/agent-tools.es.md)
 
 Os detalhes técnicos deste README seguem em inglês.
@@ -40,33 +42,27 @@ Os detalhes técnicos deste README seguem em inglês.
 The [project documentation](docs/wiki/Home.md) covers installation, the complete
 environment-variable contract, the dashboard, authentication and break-glass recovery,
 persistent logging, architecture, troubleshooting, and the upstream gateway fixes.
+For a fork or a rewrite of 9Router, [Gateway Variants](docs/wiki/Gateway-Variants.md) says
+which ones work and what to set.
 
 Edit the files in `docs/wiki/` and open a pull request to update the documentation.
-
-## Prerequisites
-
-See the installation prerequisites and Compose setup in [English](docs/wiki/Installation.md#quick-start), [Português (Brasil)](#início-rápido), or [Español](docs/wiki/Installation.md#inicio-rápido).
 
 ---
 
 ## Core Features
 
-* **Numeric Expiration Self-Healing**
-  * 9Router natively writes the `expiresAt` field as an ISO date string (for example `"2026-09-12T11:54:08.336Z"`). This breaks internal numeric validations and causes false HTTP 503 errors.
-  * `9RTKSync` continuously inspects the SQLite database and automatically converts string timestamps into valid millisecond epoch integers.
+* **Expiry Format Self-Healing**
+  * 9Router keeps `expiresAt` inside the JSON `data` column of each connection. A value in a shape the gateway cannot read (a numeric string on 9Router, a number on its rewrites in Go and Rust) silently stops the gateway's own proactive refresh for that connection.
+  * `9RTKSync` rewrites a number, a numeric string or text without a time zone as ISO 8601 text with milliseconds and `Z` (for example `"2026-09-12T11:54:08.336Z"`), the shape every gateway variant tested reads, and leaves text that already carries a zone untouched.
 * **Universal Proactive OAuth Renewal**
-  * **Google Antigravity** and **Gemini CLI** connections: renews before expiration (15-minute margin) and synchronizes host tokens generated locally (`~/.gemini/`).
-  * **Claude OAuth, GitHub Copilot, OpenAI Codex, AWS Kiro, Codeium Windsurf**: monitors token validity and triggers renewal before gateway downtime occurs.
+  * **Google Antigravity** and **Gemini CLI** connections: renews before expiration (15-minute margin) and synchronizes host tokens generated locally (`~/.gemini/`) into the same account. Host API keys are compared, never written.
+  * **Claude OAuth, GitHub Copilot, OpenAI Codex, AWS Kiro, Kimi**: monitors token validity and renews inside the margin when the connection carries its own `clientId`; otherwise the gateway's own refresh stays in charge. **Codeium Windsurf** is monitored only.
 * **Rate-Limit Lock Clearing**
-  * Automatically purges expired `rateLimitedUntil` locks and resets backoff counters as soon as cooldown periods finish.
+  * Removes `rateLimitedUntil` and `modelLock_*` locks once they have expired, and resets `backoffLevel` with the former. A lock that is still running is the gateway's cooldown and stays in place: renewing a token does not lift it.
 * **Built-in Web Dashboard**
   * Lightweight web server on port `9090` (published on `9091`) featuring a modern interface, live account countdowns, real-time gateway health diagnostics, and manual sync triggers.
 * **Resilience Combos Enforcement**
-  * Keeps fallback combos registered and synchronized in SQLite (`arsenal-supremo`, `arsenal-rapido`, `arsenal-offline`, `claudegravity-fallback`, `claudegravity-thinking`) without primary key conflicts.
-* **Strict Virtual Environment Execution**
-  * All Python execution strictly isolated in dedicated virtual environments both in Docker containers (`/opt/venv`) and in local setups (`.venv`).
-
----
+  * Keeps fallback combos registered in SQLite (`arsenal-supremo`, `arsenal-rapido`, `arsenal-offline`, `claudegravity-fallback`, `claudegravity-thinking`) and writes one only when it changed. A combo lists only models of enabled, accepted accounts: `ag/…` needs Antigravity, the others Groq, Mistral or OpenRouter keys, and `arsenal-offline` a local Ollama connection. `COMBOS_SYNC_ENABLED=0` leaves the gateway's combos alone.
 
 ---
 
@@ -78,31 +74,13 @@ See the installation prerequisites and Compose setup in [English](docs/wiki/Inst
 | **User** | `admin` — or whatever you set in `DASHBOARD_USER` |
 | **Password** | the value of `DASHBOARD_PASSWORD` in your `.env` |
 
-There is **no factory password**, and that is deliberate: a fixed password shipped
-in an image is public the moment the image is. You choose it once, in one place:
-
-```bash
-cp .env.example .env
-# edit .env:
-DASHBOARD_USER=admin
-DASHBOARD_PASSWORD=<a senha que voce escolher>
-```
-
-Then bring the stack up. That user and that password are what the panel accepts.
-
-### Did not set a password, and now cannot get in?
-
-On first boot with `DASHBOARD_PASSWORD` empty, the container generates a
-**recovery credential** and writes it inside the data directory. Read it:
+There is **no factory password**. With `DASHBOARD_PASSWORD` empty, sign in as `admin` with the
+recovery credential generated on first boot, then set a password on the screen
+([Authentication](docs/wiki/Authentication.md)):
 
 ```bash
 docker exec 9rtk-sync cat /app/data/db/.dashboard_recovery
 ```
-
-Sign in as `admin` with that value, then set a real password on the screen. The
-recovery credential keeps working afterwards — it is break-glass, and one that
-stopped working the moment you set a password would be useless exactly when you
-need it.
 
 > **Português:** o painel pede usuário e senha. O usuário é `admin` (ou o que
 > estiver em `DASHBOARD_USER`) e a senha é a que **você** definir em
@@ -112,143 +90,19 @@ need it.
 
 ## Running with Docker
 
-### Configuration: `.env` from the example
-
-The whole configuration comes from environment variables, read from a `.env`
-next to `docker-compose.yml` — Compose finds it on its own, with no flag.
-
-```bash
-make setup      # creates .env from .env.example, never overwriting an existing one
-```
-
-At the end, the target lists exactly which variables were left blank and need
-filling in. Fill them and bring the stack up.
-
-The `.env` is **never** committed, and `.env.example` carries no secret value —
-a value published in an example file is, by definition, a public credential. A
-test guarantees that every variable a compose file requires exists in the
-example, so that `cp .env.example .env` never produces an incomplete `.env`.
-
-### Ports, and why each one differs
-
-The three synchronizers listen on the **same port inside the container**
-(`9090`) and publish on different host ports, so that all three can run side by
-side. The same goes for the gateways: each one has its own.
-
-| Service | Internal port | Published on the host |
-| :--- | :--- | :--- |
-| 9Router | `20128` | `8081` |
-| OmniRoute | `20128` | `8082` |
-| LiteLLM | `4000` | `8083` |
-| 9RTKSync (dashboard) | `9090` | `9091` |
-| OmniRTKSync (dashboard) | `9090` | `9092` |
-| LiteLlmRTKSync (dashboard) | `9090` | `9093` |
-
-The article stack (`claudegravity`) keeps **`20128`**, the default 9Router port.
-The repository stacks deliberately move out of that range: that way you can run
-the article and all three synchronizers at the same time, with no conflict.
-
-Everything is bound to `127.0.0.1`: the gateway carries real credentials and
-must not be reachable on the local network. To change any of them, edit the left
-side of the mapping in the compose file — the right side is the internal port,
-the one the process listens on.
-
+`make setup` creates `.env` from [`.env.example`](.env.example);
+[Installation](docs/wiki/Installation.md) lists the ports.
 
 GitHub Actions publishes the official GHCR images from a version tag whose commit is on `main` and whose number matches `pyproject.toml`. The workflow tests the package, checks the installed CLI and version on both architectures, and checks the dashboard in the release container. It promotes the verified digest to `:latest` after publishing the newest stable GitHub Release. Use a numeric tag to pin a release or `:latest` to follow the newest stable release. The [latest GitHub Release](https://github.com/pathbit/9RTKSync/releases/latest) lists the current version and image digest. See the [Docker Deployment Guide](docs/wiki/Docker-Deployment.md) for commands.
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.0.4
+docker pull ghcr.io/pathbit/9rtksync:1.1.0
 docker pull ghcr.io/pathbit/9rtksync:latest
 ```
 
-### Docker Compose Example
-
-Add `9rtksync` to your `docker-compose.yml` alongside [9Router](https://github.com/decolua/9router):
-
-```yaml
-name: 9rtksync-stack
-
-services:
-  9rtk-router:
-    image: decolua/9router:latest
-    container_name: 9rtk-router
-    hostname: 9rtk-router
-    networks:
-      - 9rtksync-net
-    restart: unless-stopped
-    ports:
-      # 20128 dentro do container; 8081 no host, para nao disputar a porta
-      # padrao do 9Router com a stack do artigo.
-      - "127.0.0.1:8081:20128"
-    environment:
-      - DATA_DIR=/app/data
-      - PORT=20128
-      - HOSTNAME=0.0.0.0
-      # Sem esta linha o fluxo de login e redirecionado para a porta interna,
-      # que nao existe no host.
-      - NEXT_PUBLIC_BASE_URL=http://localhost:8081
-      - NODE_ENV=production
-      # Sem valor de fallback: um default publicado em arquivo de exemplo vira
-      # a senha real de toda implantacao que so copiou e colou.
-      - INITIAL_PASSWORD=${INITIAL_PASSWORD:?defina INITIAL_PASSWORD no .env}
-      - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET no .env (openssl rand -hex 32)}
-    volumes:
-      - 9router_data:/app/data
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:20128/dashboard"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-
-  9rtk-sync:
-    # Mesmo uid do gateway: os dois compartilham o volume de dados.
-    user: "1000:1000"
-    image: ghcr.io/pathbit/9rtksync:latest
-    container_name: 9rtk-sync
-    hostname: 9rtk-sync
-    networks:
-      - 9rtksync-net
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:9091:9090"
-    volumes:
-      - 9router_data:/app/data
-      - ${HOME}:/root/host:ro
-      - 9rtksync_logs:/app/logs
-    environment:
-      - HOST_HOME=/root/host
-      - DB_PATH=/app/data/db/data.sqlite
-      - ROUTER_URL=${ROUTER_URL:-http://9rtk-router:20128}
-      - SYNC_INTERVAL=${SYNC_INTERVAL:-300}
-      - REFRESH_MARGIN=${REFRESH_MARGIN:-900}
-      - ENABLE_WEB_DASHBOARD=${ENABLE_WEB_DASHBOARD:-1}
-      - WEB_PORT=${WEB_PORT:-9090}
-      - DASHBOARD_USER=${DASHBOARD_USER:-admin}
-      - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:-}
-      - LOG_DIR=${LOG_DIR:-/app/logs}
-      - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-30}
-    depends_on:
-      9rtk-router:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "/opt/venv/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9090/healthz', timeout=3)"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
-volumes:
-  9router_data:
-  9rtksync_logs:
-
-networks:
-  9rtksync-net:
-    name: 9rtksync-net
-    # Rede propria da stack. Na rede default, duas stacks no mesmo daemon
-    # resolvem o mesmo nome curto e nao da para saber a qual gateway o
-    # sincronizador se conectou.
-```
+[`docker-compose.example.yml`](docker-compose.example.yml) is the stack to copy. To add the
+synchronizer to a gateway you already run, copy its `9rtk-sync` service:
+it needs the gateway's data volume, the same `user:`, `DB_PATH` and `ROUTER_URL`.
 
 ---
 
@@ -280,6 +134,9 @@ Copy the official template to create your local `.env` file (the `.env` file is 
 cp .env.example .env
 ```
 
+The example is written for the container. For a local run, point `ROUTER_URL` at your gateway,
+set `WEB_HOST=127.0.0.1`, and remove `DB_PATH`, `HOST_HOME` and `LOG_DIR`.
+
 ### 4. Available CLI Commands
 
 ```bash
@@ -293,22 +150,14 @@ cp .env.example .env
 9RTKSync --daemon --db-path /path/to/data.sqlite
 ```
 
+Exit codes of `--status` and `--once`: [Installation](docs/wiki/Installation.md#commands).
+
 ---
 
 ## Environment Variables
 
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `DB_PATH` | `/app/data/db/data.sqlite` | Absolute path to the 9Router SQLite database |
-| `ROUTER_URL` | `http://127.0.0.1:20128` | Base URL of the 9Router gateway for diagnostics and integration |
-| `SYNC_INTERVAL` | `300` | Sync and background cron loop interval in seconds |
-| `REFRESH_MARGIN` | `900` | Proactive token renewal margin in seconds before expiration |
-| `ENABLE_WEB_DASHBOARD` | `1` | Enable the embedded web dashboard (`1` to enable, `0` to disable) |
-| `WEB_PORT` | `9090` | HTTP port for the web dashboard |
-| `WEB_HOST` | `0.0.0.0` | Network binding interface for the dashboard web server |
-| `DASHBOARD_USER` | `admin` | HTTP Basic Auth username for web dashboard access |
-| `DASHBOARD_PASSWORD` | *(vazio)* | Panel password. Left empty, the first sign-in uses the recovery credential generated on first boot. |
-| `ANTIGRAVITY_TOKEN_PATH` | auto | Custom path for Antigravity OAuth token file |
+[Configuration](docs/wiki/Configuration.md) lists every variable; [`.env.example`](.env.example) is
+the template.
 
 ---
 
@@ -329,9 +178,7 @@ Dashboard capabilities:
 The buttons on the panel post to `/acoes/…` and answer with a redirect
 (POST-Redirect-GET), so a reload never repeats the action. The `/api/…` routes
 (`POST /api/test-gateway`, `/api/change-password`, `/api/sync`, `/api/cron-run`)
-do the same work for `curl` and for monitoring, and they answer JSON. Both exist
-on purpose; naming only the API here read as if the buttons used it, which they
-do not.
+do the same work for `curl` and for monitoring, and they answer JSON.
 
 ---
 

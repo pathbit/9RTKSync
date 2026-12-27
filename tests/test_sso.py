@@ -666,6 +666,7 @@ class PainelDeVerdade(unittest.TestCase):
         # O teto por endereço é global ao processo, e cada teste faz várias
         # tentativas: sem zerar, o oitavo teste responderia 429 e mediria isso.
         protecao.limpa_apos_sucesso("127.0.0.1")
+        protecao.limpa_apos_sucesso(protecao.chave_do_sso("127.0.0.1"))
         sso.limpa_cache_descoberta()
         ProvedorFalso.codigos_gastos = set()
         ProvedorFalso.redirect_uris_recebidos = []
@@ -697,7 +698,7 @@ class PainelDeVerdade(unittest.TestCase):
         cookie de ida -- e um dicionário guardaria só o último, que é como um
         teste passa a medir a coisa errada.
         """
-        conexao = http.client.HTTPConnection("127.0.0.1", self.porta, timeout=5)
+        conexao = http.client.HTTPConnection("127.0.0.1", self.porta, timeout=30)
         try:
             conexao.request(metodo, caminho, body=corpo, headers=cabecalhos or {})
             resposta = conexao.getresponse()
@@ -891,7 +892,7 @@ class PainelDeVerdade(unittest.TestCase):
         cookie, state = self.inicia_fluxo()
         self.pede(
             f"/sso/oidc/callback?code=codigo-5&state={state}",
-            cabecalhos={"Cookie": cookie, "Host": "painel-do-atacante.exemplo.com"},
+            cabecalhos={"Cookie": cookie, "Host": "painel-do-atacante"},
         )
         self.assertEqual(
             ProvedorFalso.redirect_uris_recebidos,

@@ -15,6 +15,7 @@ protegem, em uma frase cada:
   nome, e a chave saía para o endereço público do fornecedor.
 """
 
+import http.client
 import json
 import unittest.mock
 
@@ -84,19 +85,20 @@ class TestVerificacaoNaoERenovacao(unittest.TestCase):
         self.assertIsNotNone(data)
         self.assertEqual(data["testStatus"], "active")
 
-    def test_a_key_replaced_from_the_host_does_count(self):
+    def test_a_different_key_on_the_host_is_reported_not_written(self):
         class DescobertaFalsa:
             def get_credential_for_provider(self, provider):
                 return {"apiKey": "gsk_nova", "source_path": "~/.config/x"}
 
         provider = ApiKeyProvider(discovery=DescobertaFalsa(), validate_credentials=False)
-        renewed, data, _ = provider.check_and_refresh(conexao("groq", apiKey="gsk_antiga"))
-        self.assertTrue(renewed)
-        self.assertEqual(data["apiKey"], "gsk_nova")
+        renewed, data, notes = provider.check_and_refresh(conexao("groq", apiKey="gsk_antiga"))
+        self.assertFalse(renewed)
+        self.assertIsNone(data)
+        self.assertTrue([n for n in notes if "not written" in n], notes)
 
 
-class TestAChaveSondadaEAMaisNova(unittest.TestCase):
-    def test_the_probe_uses_the_key_just_discovered(self):
+class TheProbeTestsTheStoredKey(unittest.TestCase):
+    def test_the_key_of_the_host_is_not_judged_in_its_place(self):
         class DescobertaFalsa:
             def get_credential_for_provider(self, provider):
                 return {"apiKey": "gsk_nova", "source_path": "host"}
@@ -111,8 +113,8 @@ class TestAChaveSondadaEAMaisNova(unittest.TestCase):
         with unittest.mock.patch("nine_rtksync.providers.api_keys.check_api_key", side_effect=espiao):
             provider.check_and_refresh(conexao("groq", apiKey="gsk_revogada"))
 
-        self.assertEqual(vistas, ["gsk_nova"],
-                         "sondar com a chave velha marcaria como invalida a chave que acabou de ser consertada")
+        self.assertEqual(vistas, ["gsk_revogada"],
+                         "the verdict written on the row is about the key the gateway uses")
 
 
 class TestCatalogoVazioNaoEQueda(unittest.TestCase):
@@ -125,12 +127,86 @@ class TestCatalogoVazioNaoEQueda(unittest.TestCase):
         self.assertEqual(data["testStatus"], "active")
         self.assertTrue(any("empty model catalog" in m for m in msgs))
 
-    def test_an_instance_that_does_not_answer_is_unreachable(self):
+    def test_an_instance_that_does_not_answer_is_marked_unreachable(self):
         provider = LocalProvider()
         conn = conexao("openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1")
         with unittest.mock.patch.object(LocalProvider, "discover_models", return_value=([], "Connection refused")):
             _, data, _ = provider.check_and_refresh(conn)
-        self.assertEqual(data["testStatus"], "unreachable")
+        self.assertEqual(data["credentialState"], "unreachable")
+
+
+class TestChaveDaInstanciaLocalComQuebraDeLinha(unittest.TestCase):
+    def test_it_is_not_sent_and_the_error_does_not_quote_it(self):
+        """O cliente HTTP recusa o cabeçalho e cita o valor inteiro: isso ia para o log e para a tela."""
+        chave = "sk-SEGREDO-DA-INSTANCIA\n"
+        with unittest.mock.patch(
+            "nine_rtksync.providers.local.urllib.request.urlopen",
+            side_effect=AssertionError("nada pode sair com esta chave"),
+        ) as abrir:
+            modelos, erro = LocalProvider().discover_models("http://127.0.0.1:11434/v1", chave)
+        self.assertEqual(modelos, [])
+        self.assertIn("line break", erro)
+        self.assertNotIn("SEGREDO", erro)
+        abrir.assert_not_called()
+
+    def test_the_status_written_back_does_not_carry_it(self):
+        conn = conexao(
+            "openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1", apiKey="sk-SEGREDO-DA-INSTANCIA\r\n"
+        )
+        with unittest.mock.patch(
+            "nine_rtksync.providers.local.urllib.request.urlopen",
+            side_effect=AssertionError("nada pode sair com esta chave"),
+        ):
+            _, dados, mensagens = LocalProvider().check_and_refresh(conn)
+        gravado = json.dumps({k: v for k, v in dados.items() if k != "apiKey"}) + json.dumps(mensagens)
+        self.assertNotIn("SEGREDO", gravado)
+        self.assertEqual(dados["credentialState"], "unreachable")
+
+
+class TestRespostaDaInstanciaLocalQueNaoEHttp(unittest.TestCase):
+    """Outro serviço na porta, ou resposta cortada: a instância não respondeu, e o ciclo não ganha um erro."""
+
+    ERROS = (http.client.BadStatusLine("SSH-2.0-OpenSSH\x1b[31m"), http.client.IncompleteRead(b"{", 10))
+
+    def test_it_is_reported_by_kind_without_the_text_the_other_side_sent(self):
+        for erro in self.ERROS:
+            with self.subTest(erro=type(erro).__name__):
+                with unittest.mock.patch(
+                    "nine_rtksync.providers.local.urllib.request.urlopen", side_effect=erro
+                ) as abrir:
+                    modelos, mensagem = LocalProvider().discover_models("http://127.0.0.1:11434/v1", "sk-FAKE")
+                self.assertEqual(modelos, [])
+                self.assertEqual(mensagem, f"the answer is not HTTP ({type(erro).__name__})")
+                # Uma resposta cortada num caminho não diz nada sobre os outros.
+                self.assertEqual(abrir.call_count, 3)
+
+    def test_the_connection_is_marked_unreachable(self):
+        conn = conexao("openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1", apiKey="sk-FAKE")
+        with unittest.mock.patch(
+            "nine_rtksync.providers.local.urllib.request.urlopen", side_effect=self.ERROS[0]
+        ):
+            _, dados, mensagens = LocalProvider().check_and_refresh(conn)
+        self.assertEqual(dados["credentialState"], "unreachable")
+        self.assertNotIn("SSH-2.0", json.dumps(dados) + json.dumps(mensagens))
+
+
+class TestPedidoAInstanciaLocalQueNaoPodeSerMontado(unittest.TestCase):
+    """O erro levantado antes da rede cita o endereço ou um caractere da chave: fica só o tipo."""
+
+    def test_a_key_that_does_not_fit_a_header(self):
+        # Sem simulação: o cliente HTTP recusa o cabeçalho antes de abrir a conexão.
+        for chave in ("sk-SEGREDO-\u2026-fim", "sk-SEGREDO-\u043a\u043b\u044e\u0447"):
+            with self.subTest(chave=ascii(chave)):
+                modelos, mensagem = LocalProvider().discover_models("http://127.0.0.1:9/v1", chave)
+                self.assertEqual(modelos, [])
+                self.assertEqual(mensagem, "the request could not be built (UnicodeEncodeError)")
+
+    def test_an_address_the_client_refuses(self):
+        for endereco, tipo in (("localhost/v1", "ValueError"), ("http://127.0.0.1:9/v 1", "InvalidURL")):
+            with self.subTest(endereco=endereco):
+                modelos, mensagem = LocalProvider().discover_models(endereco, "sk-FAKE")
+                self.assertEqual(modelos, [])
+                self.assertEqual(mensagem, f"the request could not be built ({tipo})")
 
 
 class TestErroDoProvedorNaoValidaCredencial(unittest.TestCase):

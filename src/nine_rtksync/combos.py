@@ -4,14 +4,16 @@ import json
 import sqlite3
 from typing import List, Set, Tuple
 
-from .gateway import get_all_connections, get_db_connection, upsert_combos
+from .gateway import PROVIDER_IDS_OF_ALIAS, get_all_connections, get_db_connection, upsert_combos
+from .models import HEALTH_INVALID, ConnectionRecord
 
 # Combo models are prefixed by the gateway plan ("ag/..." for Antigravity),
 # while the connections table records the vendor. Map between the two so a
 # combo never references a provider that has no connection in the database.
-CONNECTION_PROVIDERS_OF_PREFIX = {
-    "ag": {"antigravity", "gemini-cli", "google"},
-}
+# The prefixes are the aliases of the gateway's own provider registry: the
+# Gemini CLI is "gc" there, not "ag", so a Gemini CLI connection alone does not
+# keep the "ag/..." models, which only an Antigravity account can serve.
+CONNECTION_PROVIDERS_OF_PREFIX = {alias: set(PROVIDER_IDS_OF_ALIAS[alias]) for alias in ("ag", "gc")}
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
@@ -20,17 +22,35 @@ def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
     return cursor.fetchone() is not None
 
 
+def _usable(connection: ConnectionRecord) -> bool:
+    """Switched on, and not refused by its provider."""
+    return not connection.is_disabled and connection.health_status != HEALTH_INVALID
+
+
+def offline_model(connections: List[ConnectionRecord]) -> str:
+    """A model a local Ollama serves on its own machine, a coder one first; "" when none."""
+    names = [str(name) for c in connections if c.provider == "ollama-local" and _usable(c)
+             for name in c.data.get("discoveredModels") or []]
+    # "-cloud" and ":cloud" models are answered by ollama.com.
+    names = [name for name in names if not name.endswith("cloud")]
+    return next((name for name in names if "coder" in name), names[0] if names else "")
+
+
 def available_combo_prefixes(db_path: str) -> Set[str]:
-    """Provider prefixes with at least one connection or custom node registered.
+    """Provider prefixes with at least one usable connection or custom node registered.
 
     Reads both stores: OAuth/API-key connections live in ``providerConnections``
     (vendor names), and custom OpenAI-compatible endpoints (e.g. a local model
     server) live in ``providerNodes`` with the combo prefix as the node id.
     """
     prefixes: Set[str] = set()
+    unusable: Set[str] = set()
     for connection in get_all_connections(db_path):
         provider = (connection.provider or "").strip()
         if not provider:
+            continue
+        if not _usable(connection):
+            unusable.add(provider)
             continue
         for prefix, vendors in CONNECTION_PROVIDERS_OF_PREFIX.items():
             if provider in vendors:
@@ -43,7 +63,8 @@ def available_combo_prefixes(db_path: str) -> Set[str]:
     try:
         if _table_exists(conn, "providerNodes"):
             for (node_id,) in conn.execute("SELECT id FROM providerNodes"):
-                if node_id:
+                # A node whose every account is off or refused serves nothing.
+                if node_id and (node_id in prefixes or node_id not in unusable):
                     prefixes.add(node_id)
     finally:
         conn.close()
@@ -86,19 +107,29 @@ def remove_combos(db_path: str, combo_ids: List[str]) -> int:
 
 
 def sync_combos(db_path: str, module: str = "all") -> int:
-    """Insert or update standard combos, keeping only models with a registered provider."""
-    combos = get_default_combos(module)
+    """Insert or update standard combos, keeping only models with a registered provider.
+
+    Returns how many combos were inserted, updated or removed; zero when the
+    stored combos already are the wanted ones.
+    """
+    combos = get_default_combos(module, local_model=offline_model(get_all_connections(db_path)))
     available = available_combo_prefixes(db_path)
     kept, emptied = filter_combos_to_available(combos, available)
     removed = remove_combos(db_path, emptied)
     return upsert_combos(db_path, kept) + removed
 
 
-def get_default_combos(module: str = "all") -> List[Tuple[str, str, str, str]]:
+def get_default_combos(module: str = "all", local_model: str = "") -> List[Tuple[str, str, str, str]]:
     """
     Return list of standard resilience combos.
     Format: (id, name, kind, models_json)
+
+    ``local_model`` is what the gateway's own local Ollama provider serves; the
+    custom node entry is for databases that define that node.
     """
+    offline = ["openai-compatible-chat-ollama-local/qwen2.5-coder:latest"]
+    if local_model:
+        offline.append(f"ollama-local/{local_model}")
     combos = [
         (
             "claudegravity-fallback",
@@ -138,7 +169,7 @@ def get_default_combos(module: str = "all") -> List[Tuple[str, str, str, str]]:
                     "openrouter/cohere/north-mini-code:free",
                     "groq/openai/gpt-oss-120b",
                     "mistral/codestral-latest",
-                    "openai-compatible-chat-ollama-local/qwen2.5-coder:latest",
+                    *offline,
                 ]),
             ),
             (
@@ -156,9 +187,7 @@ def get_default_combos(module: str = "all") -> List[Tuple[str, str, str, str]]:
                 "arsenal-offline",
                 "arsenal-offline",
                 "llm",
-                json.dumps([
-                    "openai-compatible-chat-ollama-local/qwen2.5-coder:latest",
-                ]),
+                json.dumps(offline),
             ),
         ])
 

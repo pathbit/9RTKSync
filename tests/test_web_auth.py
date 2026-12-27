@@ -19,8 +19,8 @@ class TestWebAuth(unittest.TestCase):
         cls.tmp_dir = tempfile.TemporaryDirectory()
         cls.db_path = os.path.join(cls.tmp_dir.name, "data.sqlite")
         with sqlite3.connect(cls.db_path) as conn:
-            conn.execute("CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, data TEXT, created_at TEXT, updated_at TEXT)")
-            conn.execute("CREATE TABLE combos (id TEXT PRIMARY KEY, name TEXT, kind TEXT, models TEXT, created_at TEXT, updated_at TEXT)")
+            conn.execute("CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, data TEXT, createdAt TEXT, updatedAt TEXT)")
+            conn.execute("CREATE TABLE combos (id TEXT PRIMARY KEY, name TEXT, kind TEXT, models TEXT, createdAt TEXT, updatedAt TEXT)")
 
         cls.settings = Settings(
             db_path=cls.db_path,

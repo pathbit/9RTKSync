@@ -78,12 +78,14 @@ class TestDiscoveryEngine(unittest.TestCase):
         gemini_dir = os.path.join(self.tmp_dir, ".gemini")
         os.makedirs(gemini_dir, exist_ok=True)
         with open(os.path.join(gemini_dir, "oauth_creds.json"), "w") as f:
-            json.dump({"access_token": "ya29.host_new", "refresh_token": "1//ref"}, f)
+            json.dump({"access_token": "ya29.host_new", "refresh_token": "1//ref",
+                       "email": "owner@example.invalid"}, f)
 
         gp = GoogleProvider(discovery=self.engine)
         conn = ConnectionRecord(
             id="c1",
-            provider="antigravity",
+            provider="gemini-cli",
+            columns={"email": "owner@example.invalid"},
             name="Google Test",
             created_at="2026-01-01",
             updated_at="2026-01-01",
@@ -109,8 +111,10 @@ class TestDiscoveryEngine(unittest.TestCase):
             data_raw=json.dumps({"apiKey": "old-key"}),
         )
         mod, data, msgs = ap.check_and_refresh(conn_claude)
-        self.assertTrue(mod)
-        self.assertEqual(data["apiKey"], "sk-ant-new-host")
+        # A key names no account: the difference is reported and nothing is written.
+        self.assertFalse(mod)
+        self.assertIsNone(data)
+        self.assertTrue([m for m in msgs if "not written" in m], msgs)
 
         # 3. Local Provider handles Ollama.
         # The catalog probe is stubbed so the test never depends on something
@@ -145,7 +149,7 @@ class TestDiscoveryEngine(unittest.TestCase):
             renewed, data, msgs = lp.check_and_refresh(conn_ollama)
         self.assertFalse(renewed)
         self.assertIsNotNone(data)
-        self.assertEqual(data["testStatus"], "unreachable")
+        self.assertEqual(data["credentialState"], "unreachable")
 
 
 if __name__ == "__main__":

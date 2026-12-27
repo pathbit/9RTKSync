@@ -13,7 +13,7 @@ name: 9rtksync-test
 
 services:
   9rtk-test-router:
-    image: decolua/9router:latest
+    image: decolua/9router:0.6.5
     container_name: 9rtk-test-router
     hostname: 9rtk-test-router
     networks:
@@ -30,9 +30,8 @@ services:
       # exemplo vira a credencial real de quem so copiou e colou.
       - INITIAL_PASSWORD=${INITIAL_PASSWORD:?defina INITIAL_PASSWORD no .env}
       - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET no .env (openssl rand -hex 32)}
-      - REQUIRE_API_KEY=false
-      # Aceitavel apenas porque a porta acima esta presa em 127.0.0.1.
-      - REQUIRE_LOGIN=false
+      # O login e a chave de API sao os ajustes requireLogin e requireApiKey do
+      # proprio gateway, ligados os dois num volume novo (docs/wiki/Remote-Access.md).
     volumes:
       - gateway_data:/app/data
     healthcheck:
@@ -67,10 +66,19 @@ services:
       - DATA_DIR=/app/data/db
       - DB_PATH=/app/data/db/data.sqlite
       - ROUTER_URL=http://9rtk-test-router:20128
+      - ROUTER_API_KEY=${ROUTER_API_KEY:-}
       - WEB_PORT=9090
       - SYNC_INTERVAL=60
       - REFRESH_MARGIN=900
+      # OAuth clients for renewing Google accounts; see .env.example.
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - ANTIGRAVITY_CLIENT_ID=${ANTIGRAVITY_CLIENT_ID:-}
+      - ANTIGRAVITY_CLIENT_SECRET=${ANTIGRAVITY_CLIENT_SECRET:-}
+      - GEMINI_CLI_CLIENT_ID=${GEMINI_CLI_CLIENT_ID:-}
+      - GEMINI_CLI_CLIENT_SECRET=${GEMINI_CLI_CLIENT_SECRET:-}
       - CRON_ENABLED=1
+      - COMBOS_SYNC_ENABLED=${COMBOS_SYNC_ENABLED:-1}
       - LOG_DIR=/app/data/logs
       - LOG_LEVEL=INFO
       # Desligada na stack de teste: o CI nao deve sair para a internet.

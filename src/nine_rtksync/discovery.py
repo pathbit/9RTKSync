@@ -1,29 +1,68 @@
 """Universal credential discovery engine for local host tools."""
 
+import base64
 import json
 import os
 import re
 from typing import Any, Dict, List, Optional
 
 
+def email_from_id_token(token: Any) -> str:
+    """The e-mail claim of an ID token, read without checking the signature.
+
+    It only answers whose login a file of this machine holds.
+    """
+    if not isinstance(token, str) or token.count(".") != 2:
+        return ""
+    body = token.split(".")[1]
+    try:
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        return str(claims.get("email") or "")
+    except (ValueError, TypeError, AttributeError):
+        return ""
+
+
+def same_account(data: Dict[str, Any], email: Any, host: Dict[str, Any]) -> bool:
+    """Whether a login found on the host is the account of a connection.
+
+    A file holds ONE login. Written into another account of the same provider it
+    destroys that account's refresh token, which only a new sign-in brings back.
+    So it counts for a connection that already holds the same refresh token, or
+    that names the same account.
+    """
+    host_refresh = host.get("refreshToken") or host.get("refresh_token")
+    if host_refresh and data.get("refreshToken") == host_refresh:
+        return True
+    specific = data.get("providerSpecificData")
+    specific = specific if isinstance(specific, dict) else {}
+    row = (email, data.get("email"), specific.get("githubLogin"), specific.get("githubEmail"))
+    login = (host.get("email"), host.get("user"),
+             email_from_id_token(host.get("idToken") or host.get("id_token")))
+    names = {str(value).strip().lower() for value in row if value}
+    return any(str(value).strip().lower() in names for value in login if value)
+
+
 class HostDiscoveryEngine:
     """
     Locates and extracts credentials from tools and CLIs installed on the host.
     Works both when running natively on the host and inside containers
-    with the home directory mounted at HOST_HOME (e.g. /root/host).
+    with the home directory mounted at HOST_HOME (e.g. /host).
     """
 
     def __init__(self, host_home: Optional[str] = None, extra_paths: Optional[List[str]] = None):
         self.host_home = self._resolve_host_home(host_home)
         self.extra_paths = extra_paths or []
+        # Pasta que não existe, ou que este usuário não atravessa: nada do host é
+        # lido, nem pelos caminhos fixos do container.
+        self.sem_host = not (os.path.isdir(self.host_home) and os.access(self.host_home, os.X_OK))
 
     @staticmethod
     def _resolve_host_home(override: Optional[str] = None) -> str:
-        if override and os.path.exists(override):
-            return override
-        env_host = os.environ.get("HOST_HOME")
-        if env_host and os.path.exists(env_host):
-            return env_host
+        # Um HOST_HOME informado vale como está, exista ou não. Trocar em silêncio
+        # por outra pasta lia a do próprio processo no lugar da indicada.
+        informado = override or os.environ.get("HOST_HOME")
+        if informado:
+            return informado
         if os.path.exists("/root/host") and os.path.isdir("/root/host"):
             return "/root/host"
         if os.path.exists("/host") and os.path.isdir("/host"):
@@ -31,7 +70,7 @@ class HostDiscoveryEngine:
         return os.path.expanduser("~")
 
     def _read_json(self, path: str) -> Optional[Dict[str, Any]]:
-        if not os.path.exists(path) or not os.path.isfile(path):
+        if self.sem_host or not os.path.exists(path) or not os.path.isfile(path):
             return None
         try:
             with open(path, "r", encoding="utf-8") as f:
@@ -40,14 +79,20 @@ class HostDiscoveryEngine:
         except Exception:
             return None
 
-    def discover_google(self) -> Optional[Dict[str, Any]]:
-        """Discover tokens from Google Antigravity / Gemini CLI."""
+    def discover_google(self, provider: str = "") -> Optional[Dict[str, Any]]:
+        """Discover tokens from Google Antigravity / Gemini CLI.
+
+        A token only works with the OAuth client of the tool that obtained it, so
+        ``provider`` narrows the search to the files of that tool.
+        """
+        antigravity = provider != "gemini-cli"
+        gemini_cli = provider != "antigravity"
         # 1. jetski-standalone-oauth-token (Antigravity standalone token)
-        jetski_candidates = [
+        jetski_candidates = ([
             os.path.join(self.host_home, ".gemini", "jetski-standalone-oauth-token"),
             os.path.join(self.host_home, ".config", "antigravity", "jetski-standalone-oauth-token"),
             "/root/.gemini/jetski-standalone-oauth-token",
-        ] + self.extra_paths
+        ] if antigravity else []) + self.extra_paths
 
         for p in jetski_candidates:
             data = self._read_json(p)
@@ -63,13 +108,17 @@ class HostDiscoveryEngine:
                         "clientId": tok_dict.get("client_id") or data.get("client_id"),
                         "clientSecret": tok_dict.get("client_secret") or data.get("client_secret"),
                         "expiry": tok_dict.get("expiry"),
+                        "email": tok_dict.get("email") or data.get("email"),
+                        "idToken": tok_dict.get("id_token") or data.get("id_token"),
                     }
 
         # 2. oauth_creds.json
         creds_candidates = [
-            os.path.join(self.host_home, ".gemini", "oauth_creds.json"),
-            os.path.join(self.host_home, ".config", "antigravity", "oauth_creds.json"),
-            "/root/.gemini/oauth_creds.json",
+            path for path, wanted in (
+                (os.path.join(self.host_home, ".gemini", "oauth_creds.json"), gemini_cli),
+                (os.path.join(self.host_home, ".config", "antigravity", "oauth_creds.json"), antigravity),
+                ("/root/.gemini/oauth_creds.json", gemini_cli),
+            ) if wanted
         ]
         for p in creds_candidates:
             data = self._read_json(p)
@@ -81,6 +130,8 @@ class HostDiscoveryEngine:
                     "clientId": data.get("client_id") or data.get("clientId"),
                     "clientSecret": data.get("client_secret") or data.get("clientSecret"),
                     "expiry": data.get("expiry_date"),
+                    "email": data.get("email"),
+                    "idToken": data.get("id_token"),
                 }
 
         return None
@@ -179,6 +230,7 @@ class HostDiscoveryEngine:
                     "apiKey": api_key,
                     "accessToken": acc_tok,
                     "refreshToken": ref_tok,
+                    "idToken": toks.get("id_token"),
                     "auth_mode": data.get("auth_mode"),
                 }
 
@@ -212,6 +264,7 @@ class HostDiscoveryEngine:
                     "source_path": p,
                     "accessToken": data.get("accessToken") or data.get("token"),
                     "refreshToken": data.get("refreshToken"),
+                    "email": data.get("email"),
                 }
         return None
 
@@ -245,7 +298,7 @@ class HostDiscoveryEngine:
         """Find matching credentials for a gateway provider."""
         p_lower = provider.lower()
         if p_lower in ("antigravity", "gemini-cli", "google"):
-            return self.discover_google()
+            return self.discover_google(p_lower)
         if p_lower in ("claude", "anthropic"):
             return self.discover_claude()
         if p_lower in ("github", "copilot"):
