@@ -37,9 +37,7 @@ from .web import start_web_server
 ERROR_PREFIXES = {"FAILURE", "ERROR", "FALHA", "ERRO"}
 WARNING_PREFIXES = {"WARNING", "WARN", "AVISO"}
 
-# The whole payload of a connection is rewritten from the snapshot read at the
-# start of the cycle. When the gateway changed the row in the meantime (a token
-# it refreshed, a lock it wrote), nothing is written over it.
+# A changed row is left alone unless the OAuth credentials can be merged safely.
 ROW_LEFT_FOR_NEXT_CYCLE = "Row changed by the gateway during the cycle; nothing written, left for the next cycle"
 
 # Credential fields a handler may send over the network. When the gateway keeps
@@ -320,7 +318,10 @@ class SyncEngine:
                                 refreshed_data["lastRefreshAt"] = datetime.now(
                                     timezone.utc
                                 ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-                            saved = update_connection_data(self.settings.db_path, conn.id, refreshed_data)
+                            saved = update_connection_data(
+                                self.settings.db_path, conn.id, refreshed_data,
+                                oauth_snapshot=conn if renewed and refreshed_data.get("accessToken") else None,
+                            )
                             if not saved:
                                 log_msg("INFO", f"[{conn.provider} · {conn.name}] {ROW_LEFT_FOR_NEXT_CYCLE}")
                                 conn_detail["actions"].append(ROW_LEFT_FOR_NEXT_CYCLE)

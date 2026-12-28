@@ -5,8 +5,8 @@ from the snapshot taken at the start of the cycle, with ``WHERE id = ?`` only.
 Anything the gateway persisted in between -- a token it had just refreshed
 included -- was replaced by the old snapshot.
 
-The row is now written only while its stored text is still the one that was
-read. When it is not, nothing is written and the row is left for the next cycle.
+A whole payload can only replace the version that was read. After a concurrent
+change, a rotating OAuth renewal can still save its tokens for the same account.
 """
 
 import json
@@ -16,11 +16,15 @@ import tempfile
 import threading
 import unittest
 import unittest.mock
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 from nine_rtksync.config import Settings
 from nine_rtksync.daemon import ROW_LEFT_FOR_NEXT_CYCLE, SyncEngine
 from nine_rtksync.gateway import get_all_connections, update_connection_data
 from nine_rtksync.logs import get_logger
+from nine_rtksync.providers import GenericOAuthProvider
 
 # What the gateway stores: compact JSON, non-ASCII characters as they are.
 STORED = '{"accessToken":"access_fake_old","refreshToken":"refresh_fake","label":"São Paulo","expiresAt":"2030-01-01T00:00:00.000Z"}'
@@ -276,6 +280,99 @@ class TestTheCycleCountsOnlyWhatWasWritten(StoreCase):
         self.assertIn("database is locked", summary["errors"][0])
         self.assertEqual(summary["normalized"], 0, "what did not reach the database was not normalized")
         self.assertEqual(provider.calls, 0)
+
+
+class TestOAuthRotation(StoreCase):
+    def cycle(self, provider):
+        settings = Settings(db_path=self.db_path, host_home=os.path.dirname(self.db_path),
+                            validate_credentials=False, enable_web=False, combos_sync_enabled=False)
+        engine = SyncEngine(settings)
+        engine.providers = [provider]
+        with unittest.mock.patch("nine_rtksync.daemon.log_msg"):
+            return engine.sync_all()
+
+    def test_a_cooldown_written_during_the_token_request_survives_the_rotation(self):
+        requests = []
+        changes = {
+            "rateLimitedUntil": "2099-01-01T00:00:00Z", "backoffLevel": 4,
+            "testStatus": "error", "lastError": "gateway cooldown", "metadata": {"kept": True},
+        }
+        store = self
+
+        class Endpoint(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+                requests.append(parse_qs(body)["refresh_token"])
+                # An independent SQLite writer commits before the issuer rotates the token.
+                current = json.loads(store.stored()[0])
+                current.pop("label")
+                store.gateway_writes(json.dumps({**current, **changes}))
+                answer = json.dumps({"access_token": "access-new", "refresh_token": "refresh-new",
+                                     "expires_in": 3600}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Endpoint) as server:
+            thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
+            thread.start()
+            try:
+                self.seed(json.dumps({**json.loads(STORED), "expiresAt": "2020-01-01T00:00:00Z",
+                                      "clientId": "fixture", "tokenUrl": f"http://127.0.0.1:{server.server_port}/token"}),
+                          provider="fixture")
+                summary = self.cycle(GenericOAuthProvider())
+            finally:
+                server.shutdown()
+                thread.join()
+
+        self.assertEqual(requests, [["refresh_fake"]])
+        self.assertTrue(summary["success"])
+        self.assertEqual(summary["refreshed"], 1)
+        saved = json.loads(self.stored()[0])
+        self.assertEqual(saved["accessToken"], "access-new")
+        self.assertEqual(saved["refreshToken"], "refresh-new")
+        self.assertGreater(saved["expiresAt"], saved["lastRefreshAt"])
+        self.assertNotIn("label", saved)
+        self.assertEqual({key: saved[key] for key in changes}, changes)
+
+    def test_a_new_credential_or_a_different_account_blocks_the_merge(self):
+        self.seed()
+        for change in ({"refreshToken": "other"}, {"accessToken": "other"}, {"clientSecret": "other"},
+                       {"clientId": "different"}, {"email": "other@example.invalid"}, {"isActive": False},
+                       {"providerSpecificData": {"githubLogin": "other"}}):
+            with self.subTest(change=change):
+                self.gateway_writes(STORED)
+                changed = json.dumps({**json.loads(STORED), **change})
+                provider = FakeProvider((True, {"accessToken": "access-new", "refreshToken": "refresh-new"}, []),
+                                        during=lambda: self.gateway_writes(changed))
+                self.assertEqual(self.cycle(provider)["refreshed"], 0)
+                self.assertEqual(self.stored()[0], changed)
+
+    def test_columns_alone_can_disable_replace_or_move_an_account_to_the_vault(self):
+        self.seed()
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("ALTER TABLE providerConnections ADD COLUMN isActive INTEGER DEFAULT 1")
+            db.execute("ALTER TABLE providerConnections ADD COLUMN email TEXT")
+            db.execute("ALTER TABLE providerConnections ADD COLUMN refreshCiphertext TEXT")
+
+        def change_column():
+            with closing(sqlite3.connect(self.db_path)) as db, db:
+                db.execute(f"UPDATE providerConnections SET {column} = ?", (value,))
+
+        for column, value in (("isActive", 0), ("email", "other@example.invalid"),
+                              ("provider", "other"), ("refreshCiphertext", "sealed")):
+            with self.subTest(column=column):
+                with closing(sqlite3.connect(self.db_path)) as db, db:
+                    db.execute("UPDATE providerConnections SET isActive=1, email=NULL, provider='claude', "
+                               "refreshCiphertext=NULL, data=?", (STORED,))
+                provider = FakeProvider((True, {"accessToken": "access-new", "refreshToken": "refresh-new"}, []),
+                                        during=change_column)
+                self.assertEqual(self.cycle(provider)["refreshed"], 0)
+                self.assertEqual(self.stored()[0], STORED)
 
 
 if __name__ == "__main__":

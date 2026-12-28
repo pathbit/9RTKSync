@@ -274,6 +274,9 @@ def banco_pronto(db_path: str) -> bool:
     return visto[1]
 
 
+_ACCOUNT_COLUMNS = ("isActive", "email", "authType", "accountId", "userId", "tenantId")
+
+
 def get_all_connections(db_path: str) -> List[ConnectionRecord]:
     """Retrieve all registered connections from the gateway."""
     conn = get_db_connection(db_path)
@@ -290,7 +293,7 @@ def get_all_connections(db_path: str) -> List[ConnectionRecord]:
                 created_at=r["createdAt"],
                 updated_at=r["updatedAt"],
                 data_raw=r["data"],
-                columns={name: r[name] for name in ("isActive", "email") if name in r.keys()},
+                columns={name: r[name] for name in _ACCOUNT_COLUMNS if name in r.keys()},
             )
             # Only a JSON object is a payload. A list, null or a bare value
             # would break every reader that asks the record for a field. The
@@ -352,19 +355,83 @@ def linha_no_cofre(db_path: str, connection_id: str) -> bool:
     return (db_path, connection_id) in getattr(_linhas_lidas, "cofre", ())
 
 
-def update_connection_data(db_path: str, connection_id: str, new_data: Dict[str, Any]) -> bool:
+def _renewal_payload(
+    row: sqlite3.Row, snapshot: ConnectionRecord, renewed: Dict[str, Any]
+) -> Optional[Dict[str, Any]]:
+    """Keep a rotated token only if the account and its credentials are still the same."""
+    if (row["id"] != snapshot.id or row["provider"] != snapshot.provider
+            or row["createdAt"] != snapshot.created_at or snapshot.is_disabled):
+        return None
+    columns = {name: row[name] for name in _ACCOUNT_COLUMNS if name in row.keys()}
+    if columns != snapshot.columns or any(row[k] not in (None, "") for k in COLUNAS_DO_COFRE if k in row.keys()):
+        return None
+    try:
+        current = json.loads(row["data"])
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(current, dict) or any(credencial_protegida(current.get(k)) for k in CREDENTIAL_FIELDS):
+        return None
+    if current == snapshot.data:
+        return renewed
+
+    # The provider may already have invalidated the previous refresh token. Compare
+    # the OAuth client and account as well as the secrets, including nested logins.
+    identity = (*CREDENTIAL_FIELDS, *_ACCOUNT_COLUMNS, "provider", "idToken", "clientId",
+                "tokenUrl", "baseUrl", "baseURL", "githubLogin", "githubEmail")
+    for before, now in ((snapshot.data, current),
+                        (snapshot.data.get("providerSpecificData"), current.get("providerSpecificData"))):
+        if before == now:
+            continue
+        if before is None:
+            before = {}
+        if now is None:
+            now = {}
+        if not isinstance(before, dict) or not isinstance(now, dict):
+            return None
+        if any(before.get(k) != now.get(k) for k in identity):
+            return None
+
+    # On conflict only the rotation belongs to us. Preserve the gateway's current
+    # cooldown, status and even fields it removed while the HTTP request ran.
+    for key in ("accessToken", "refreshToken", "expiresAt", "lastRefreshAt"):
+        if key in renewed:
+            current[key] = renewed[key]
+    return current
+
+
+def update_connection_data(
+    db_path: str, connection_id: str, new_data: Dict[str, Any],
+    *, oauth_snapshot: Optional[ConnectionRecord] = None,
+) -> bool:
     """Update connection JSON payload and timestamp updatedAt with UTC ISO string.
 
-    The whole payload is replaced, so the row is written only while its stored
-    text is still the one this thread read in get_all_connections (or wrote
-    here afterwards). Returns False when no row matched: the gateway changed or
-    removed the row in the meantime and it is left for the next cycle. A row
-    this thread never read is matched by id alone.
+    A whole payload replaces only the version this thread last read or wrote.
+    For OAuth renewals, re-read under a write lock to retain an unrelated edit
+    without discarding the rotated tokens. Return False on an unsafe conflict.
+    A row this thread never read is matched by id alone outside renewal.
     """
     conn = get_db_connection(db_path)
     now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     try:
         cursor = conn.cursor()
+        lidas = getattr(_linhas_lidas, "textos", None)
+        if lidas is None:
+            lidas = _linhas_lidas.textos = {}
+        chave = (db_path, connection_id)
+        expected = lidas.get(chave)
+        if oauth_snapshot is not None:
+            # Acquire the lock only after the provider replied. The account, vault
+            # and payload must stay unchanged between this read and our UPDATE.
+            cursor.execute("BEGIN IMMEDIATE")
+            row = cursor.execute("SELECT * FROM providerConnections WHERE id = ?", (connection_id,)).fetchone()
+            if row is None:
+                return False
+            merged = _renewal_payload(row, oauth_snapshot, new_data)
+            if merged is None:
+                return False
+            new_data = merged
+            expected = row["data"]
+
         # Serialized like the gateway does (compact, non-ASCII as it is), so
         # what did not change keeps the very bytes the gateway wrote.
         data_str = json.dumps(new_data, separators=(",", ":"), ensure_ascii=False)
@@ -375,14 +442,10 @@ def update_connection_data(db_path: str, connection_id: str, new_data: Dict[str,
             # an emoji and stored as an escape) has no UTF-8 form, and SQLite
             # refuses it: written escaped, as it was stored.
             data_str = json.dumps(new_data, separators=(",", ":"))
-        lidas = getattr(_linhas_lidas, "textos", None)
-        if lidas is None:
-            lidas = _linhas_lidas.textos = {}
-        chave = (db_path, connection_id)
-        if chave in lidas:
+        if oauth_snapshot is not None or chave in lidas:
             cursor.execute(
                 "UPDATE providerConnections SET data = ?, updatedAt = ? WHERE id = ? AND data IS ?",
-                (data_str, now_iso, connection_id, lidas[chave]),
+                (data_str, now_iso, connection_id, expected),
             )
         else:
             cursor.execute(
