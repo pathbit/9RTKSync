@@ -72,6 +72,26 @@ class Combos(unittest.TestCase):
         self.assertEqual(self.models("arsenal-rapido"), ["mistral/codestral-latest"])
         self.assertGreater(summary["combos_synced"], 0)
 
+        # Neither a throttle nor a timeout proves the rejected key now works.
+        failures = [TimeoutError("test timeout"), 429]
+
+        def inconclusive(request, timeout=None):
+            if "groq" not in request.full_url:
+                return Accepted()
+            failure = failures.pop()
+            if isinstance(failure, TimeoutError):
+                raise failure
+            raise urllib.error.HTTPError(request.full_url, failure, "Throttled", {}, io.BytesIO())
+
+        for provider in engine.providers:
+            if hasattr(provider, "opener"):
+                provider.opener = inconclusive
+        for _ in range(2):
+            with unittest.mock.patch("nine_rtksync.daemon.log_msg"):
+                self.assertTrue(engine.sync_all()["success"])
+            self.assertEqual(self.models("arsenal-rapido"), ["mistral/codestral-latest"])
+        self.assertFalse(failures)
+
         # Turning the live check off restores the row and combo on disk.
         disabled = SyncEngine(Settings(db_path=self.db, validate_credentials=False, enable_web=False))
         with unittest.mock.patch("nine_rtksync.daemon.log_msg"):

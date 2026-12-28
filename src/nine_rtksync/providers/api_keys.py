@@ -77,15 +77,7 @@ class ApiKeyProvider(BaseProvider):
             str(data.get("lastError", "")).startswith(REJECTED_ERROR + " (")
             and (not checked_at or not data.get("lastErrorAt") or data["lastErrorAt"] == checked_at)
         )
-        if own_rejection:
-            # Remove only our previous verdict. The gateway may have recorded
-            # a different status or a more recent error since the last probe.
-            data.pop("lastError", None)
-            data.pop("lastErrorAt", None)
-            if data.get("testStatus") == "error":
-                data.pop("testStatus")
-            modified = True
-
+        clear_rejection = not self.validate_credentials
         if self.validate_credentials:
             result = check_api_key(
                 conn.provider,
@@ -94,10 +86,15 @@ class ApiKeyProvider(BaseProvider):
                 timeout=self.validation_timeout,
                 opener=self.opener,
             )
+            if own_rejection and result.state not in (STATE_VALID, STATE_INVALID):
+                # A timeout or throttle does not make the key usable again.
+                messages.append("Keeping the previous key rejection: no conclusive response")
+                return False, None, messages
             data.update(result.to_dict())
             data["lastTested"] = result.checked_at
             modified = True
             if result.state == STATE_VALID:
+                clear_rejection = True
                 data["testStatus"] = "active"
                 # A 4xx other than 401/403 still proves authentication went
                 # through -- the probe sends an empty body on purpose, and the
@@ -128,6 +125,14 @@ class ApiKeyProvider(BaseProvider):
             # The check is off: the old verdict would stay on screen for ever.
             for name in CHECK_FIELDS:
                 data.pop(name, None)
+            modified = True
+
+        if own_rejection and clear_rejection:
+            # Only a positive check or an explicit opt-out retires our refusal.
+            data.pop("lastError", None)
+            data.pop("lastErrorAt", None)
+            if data.get("testStatus") == "error":
+                data.pop("testStatus")
             modified = True
 
         if not messages:

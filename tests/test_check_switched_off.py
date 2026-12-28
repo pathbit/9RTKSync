@@ -1,7 +1,8 @@
 """With the live check off, the verdict it left on a key goes away instead of staying on screen."""
 
-import unittest
+import unittest.mock
 
+from nine_rtksync.credential_check import CheckResult
 from nine_rtksync.models import HEALTH_NOT_CHECKED, ConnectionRecord
 from nine_rtksync.providers.api_keys import ApiKeyProvider
 
@@ -16,6 +17,16 @@ class CheckSwitchedOff(unittest.TestCase):
         self.assertIsNotNone(data, "nothing was written")
         self.assertNotIn("credentialState", data)
         self.assertNotIn("credentialCheckedAt", data)
+
+    def test_a_definitive_acceptance_clears_the_previous_refusal(self):
+        row = ConnectionRecord(id="c", provider="groq", name="k", data={
+            "apiKey": "k", "credentialState": "invalid", "testStatus": "error",
+            "lastError": "API key rejected by the provider (HTTP 401)"})
+        accepted = CheckResult(state="valid", detail="HTTP 200", checked_at="2026-12-26T00:00:00Z")
+        with unittest.mock.patch("nine_rtksync.providers.api_keys.check_api_key", return_value=accepted):
+            _, data, _ = ApiKeyProvider(validate_credentials=True).check_and_refresh(row)
+        self.assertEqual(data["testStatus"], "active")
+        self.assertNotIn("lastError", data)
 
     def test_only_the_rejection_written_by_the_probe_is_removed(self):
         stamp = "2026-12-25T00:00:00Z"
