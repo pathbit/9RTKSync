@@ -886,8 +886,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         """A SINGLE message for every failure of the federated flow.
 
         Telling "state swapped" from "email not on the list" tells the attacker at
-        which point of the flow they stopped. The local form comes along: whoever has a
-        password gets in even with the provider refusing.
+        which point of the flow they stopped. The local form, while local login is on,
+        comes along: whoever has a password gets in even with the provider refusing.
 
         The state cookie is single-use: once the return is refused, it goes too, so
         that a second attempt with the same `state` finds nothing to compare with.
@@ -984,8 +984,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         """Name shown on the button of the sign-in screen. Empty when there is no button.
 
         Discovery is consulted here on purpose: if the identity provider does not
-        respond, the button DISAPPEARS instead of leading to a generic failure. The
-        local form never leaves the screen.
+        respond, the button DISAPPEARS instead of leading to a generic failure. That
+        does not bring back a local form that was switched off.
         """
         config = self.sso_config()
         if not config or not sso.try_discover(str(config["issuer"])):
