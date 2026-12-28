@@ -7,9 +7,8 @@ database, because opening it creates it.
 
 import os
 import tempfile
-import unittest
 from datetime import datetime
-from unittest import mock
+from unittest import TestCase, main, mock
 
 from nine_rtksync import cli
 from nine_rtksync.auth import RECOVERY_FILE_NAME
@@ -20,7 +19,7 @@ from nine_rtksync.prefs import PREFS_FILE_NAME, get_preference, set_preference, 
 from nine_rtksync.render import render_timestamp_cell
 
 
-class SettleLanguage(unittest.TestCase):
+class SettleLanguage(TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -65,7 +64,7 @@ class SettleLanguage(unittest.TestCase):
         self.assertEqual(get_preference(prefs, "language"), "en")
 
 
-class CommandLineStartup(unittest.TestCase):
+class CommandLineStartup(TestCase):
     """`main` settles the language before it writes the recovery credential."""
 
     def setUp(self):
@@ -117,7 +116,7 @@ class CommandLineStartup(unittest.TestCase):
         self.assertEqual(get_preference(self.prefs, "language"), "en")
 
 
-class LogOfAnEarlierRelease(unittest.TestCase):
+class LogOfAnEarlierRelease(TestCase):
     """Releases up to 1.1.0 may have left nothing but their log."""
 
     def setUp(self):
@@ -176,7 +175,7 @@ class LogOfAnEarlierRelease(unittest.TestCase):
         self.assertEqual(get_preference(prefs, "language"), "en")
 
 
-class TableDates(unittest.TestCase):
+class TableDates(TestCase):
     """The short date of a table cell follows the language of the page."""
 
     def test_the_cell_uses_the_date_order_of_the_language(self):
@@ -189,4 +188,4 @@ class TableDates(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main()

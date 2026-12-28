@@ -127,19 +127,12 @@ class RegisteredModels(unittest.TestCase):
         {"id": "gemini/gemini-3.8-flash", "owned_by": "gemini"},
     ]}
 
-    def read(self, payload=None, status=200):
+    def read(self, payload=None):
         import io
         import json
 
-        class FakeHttpResponse(io.BytesIO):
-            def __enter__(self_):
-                return self_
-
-            def __exit__(self_, *a):
-                return False
-
         body = json.dumps(payload if payload is not None else self.CATALOG).encode()
-        return fetch_gateway_models("http://gw:20128", "key", opener=lambda *a, **k: FakeHttpResponse(body))
+        return fetch_gateway_models("http://gw:20128", "key", opener=lambda *a, **k: io.BytesIO(body))
 
     def test_combos_are_not_listed_in_the_model_catalog(self):
         """It already has its own card: counting it here would make the count lie."""
