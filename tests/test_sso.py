@@ -36,6 +36,7 @@ import unittest
 import urllib.parse
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 from nine_rtksync import protecao, sessao, sso
 from nine_rtksync.config import Settings
@@ -663,6 +664,9 @@ class PainelDeVerdade(unittest.TestCase):
             os.environ["DATA_DIR"] = cls._data_dir_anterior
 
     def setUp(self):
+        origins = mock.patch.dict(os.environ, {"OIDC_PRIVATE_ORIGINS": f"http://127.0.0.1:{self.idp.server_port}"})
+        origins.start()
+        self.addCleanup(origins.stop)
         # O teto por endereço é global ao processo, e cada teste faz várias
         # tentativas: sem zerar, o oitavo teste responderia 429 e mediria isso.
         protecao.limpa_apos_sucesso("127.0.0.1")

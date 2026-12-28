@@ -93,6 +93,7 @@ services:
       # Entrada federada (SSO). Vazia = o segredo do cliente e administrado pela
       # tela e gravado com modo 0600; preenchida = o ambiente vence e a tela
       # trava o campo. SSO_DISABLED=1 desliga o SSO sem tocar no banco.
+      - OIDC_PRIVATE_ORIGINS=${OIDC_PRIVATE_ORIGINS:-}
       - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
       - SSO_DISABLED=${SSO_DISABLED:-0}
       # Atras de proxy reverso ou com nome proprio: ver .env.example.

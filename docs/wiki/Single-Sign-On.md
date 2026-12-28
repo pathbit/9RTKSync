@@ -2,6 +2,8 @@
 
 *(Versão em português ao final.)*
 
+**Private OIDC providers.** By default, the dashboard connects directly to public HTTPS addresses. For an internal provider, set `OIDC_PRIVATE_ORIGINS` in the service environment to its exact origins, separated by commas (for example, `https://idp.internal:8443`). Include the scheme and any explicit port. Omit the path. Restart the service before testing. HTTP is limited to explicitly listed loopback origins.
+
 The panel has always had two doors, and single sign-on adds a third way of
 *creating a session* — not a third kind of session. The cookie handed out at the
 end of the federated flow is byte for byte the one the local form hands out
@@ -188,6 +190,8 @@ In Keycloak, create a SAML client with the panel entity ID at `/sso/saml/metadat
 ---
 
 # Em português
+
+**Provedores OIDC privados.** Por padrão, o painel se conecta diretamente a endereços HTTPS públicos. Para um provedor interno, defina `OIDC_PRIVATE_ORIGINS` no ambiente do serviço com as origens exatas separadas por vírgulas (por exemplo, `https://idp.interno:8443`). Inclua o protocolo e a porta explícita, sem o caminho. Reinicie o serviço antes do teste. HTTP só é aceito em origens de loopback listadas explicitamente.
 
 O painel sempre teve duas portas, e a entrada federada acrescenta uma terceira
 forma de **criar uma sessão** — não uma terceira espécie de sessão. O cookie
