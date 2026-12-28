@@ -72,6 +72,20 @@ class ApiKeyProvider(BaseProvider):
         # This used to stamp testStatus = "ok" unconditionally, which is why the
         # panel showed every API key as healthy: nothing had ever been verified,
         # and a revoked key stayed green until a real request failed.
+        checked_at = data.get("credentialCheckedAt")
+        own_rejection = (
+            str(data.get("lastError", "")).startswith(REJECTED_ERROR + " (")
+            and (not checked_at or not data.get("lastErrorAt") or data["lastErrorAt"] == checked_at)
+        )
+        if own_rejection:
+            # Remove only our previous verdict. The gateway may have recorded
+            # a different status or a more recent error since the last probe.
+            data.pop("lastError", None)
+            data.pop("lastErrorAt", None)
+            if data.get("testStatus") == "error":
+                data.pop("testStatus")
+            modified = True
+
         if self.validate_credentials:
             result = check_api_key(
                 conn.provider,
@@ -83,11 +97,6 @@ class ApiKeyProvider(BaseProvider):
             data.update(result.to_dict())
             data["lastTested"] = result.checked_at
             modified = True
-            # A reason of ours goes away with the refusal it explained.
-            if result.state != STATE_INVALID and str(data.get("lastError", "")).startswith(REJECTED_ERROR):
-                data.pop("lastError", None)
-                data.pop("lastErrorAt", None)
-
             if result.state == STATE_VALID:
                 data["testStatus"] = "active"
                 # A 4xx other than 401/403 still proves authentication went
@@ -114,6 +123,8 @@ class ApiKeyProvider(BaseProvider):
             else:
                 messages.append(result.detail or "Credential not verifiable")
         elif data.get("credentialState"):
+            if checked_at and data.get("lastTested") == checked_at:
+                data.pop("lastTested")
             # The check is off: the old verdict would stay on screen for ever.
             for name in CHECK_FIELDS:
                 data.pop(name, None)

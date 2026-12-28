@@ -7,7 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 import urllib.error
-from unittest.mock import patch
+import unittest.mock
 
 from nine_rtksync.combos import sync_combos
 from nine_rtksync.config import Settings
@@ -65,12 +65,18 @@ class Combos(unittest.TestCase):
         for provider in engine.providers:
             if hasattr(provider, "opener"):
                 provider.opener = answer
-        with patch("nine_rtksync.daemon.log_msg"):
+        with unittest.mock.patch("nine_rtksync.daemon.log_msg"):
             summary = engine.sync_all()
 
         self.assertTrue(summary["success"], summary)
         self.assertEqual(self.models("arsenal-rapido"), ["mistral/codestral-latest"])
         self.assertGreater(summary["combos_synced"], 0)
+
+        # Turning the live check off restores the row and combo on disk.
+        disabled = SyncEngine(Settings(db_path=self.db, validate_credentials=False, enable_web=False))
+        with unittest.mock.patch("nine_rtksync.daemon.log_msg"):
+            self.assertTrue(disabled.sync_all()["success"])
+        self.assertIn("groq/openai/gpt-oss-120b", self.models("arsenal-rapido"))
 
     def test_the_offline_combo_uses_a_model_the_local_ollama_serves(self):
         self.connect("ollama-local", {"testStatus": "active",
