@@ -15,15 +15,15 @@ import unittest
 import urllib.request
 import urllib.error
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DOCKER_IMAGE_PADRAO = "9rtksync:test"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_DOCKER_IMAGE = "9rtksync:test"
 
 
 class Test9RTKSyncContainer(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         requested_image = os.environ.get("TEST_DOCKER_IMAGE")
-        cls.imagem = requested_image or DOCKER_IMAGE_PADRAO
+        cls.image = requested_image or DEFAULT_DOCKER_IMAGE
         try:
             import docker
             from testcontainers.core.container import DockerContainer
@@ -32,49 +32,49 @@ class Test9RTKSyncContainer(unittest.TestCase):
             with closing(docker.from_env()) as client:
                 client.ping()
                 try:
-                    client.images.get(cls.imagem)
+                    client.images.get(cls.image)
                 except docker.errors.ImageNotFound:
                     if requested_image:
                         raise
-                    client.images.build(path=RAIZ, tag=cls.imagem, rm=True)
+                    client.images.build(path=ROOT, tag=cls.image, rm=True)
         except Exception as error:
-            message = f"Docker test setup failed for {cls.imagem}: {error}"
+            message = f"Docker test setup failed for {cls.image}: {error}"
             if requested_image:
                 raise RuntimeError(message) from error
             raise unittest.SkipTest(message) from error
 
-    def test_container_web_dashboard_e_cli(self):
-        container = self.container_type(self.imagem).with_exposed_ports(9090)
+    def test_container_web_dashboard_and_cli(self):
+        container = self.container_type(self.image).with_exposed_ports(9090)
         container.with_env("DB_PATH", "/app/data/qa-missing/data.sqlite")
         with container:
             host = container.get_container_host_ip()
-            porta = container.get_exposed_port(9090)
-            url_login = f"http://{host}:{porta}/login"
-            url_healthz = f"http://{host}:{porta}/healthz"
+            port = container.get_exposed_port(9090)
+            url_login = f"http://{host}:{port}/login"
+            url_healthz = f"http://{host}:{port}/healthz"
 
             # 1. Aguarda o servidor web aceitar conexões (até 15s)
-            conectou = False
-            ultimo_erro = None
+            connected = False
+            last_error = None
             for _ in range(15):
                 time.sleep(1)
                 try:
                     with urllib.request.urlopen(url_login, timeout=2) as resp:
                         if resp.status == 200:
-                            conectou = True
+                            connected = True
                             break
                 except Exception as e:
-                    ultimo_erro = e
+                    last_error = e
 
-            self.assertTrue(conectou, f"Não foi possível conectar ao dashboard web na porta {porta}: {ultimo_erro}")
+            self.assertTrue(connected, f"Não foi possível conectar ao dashboard web na porta {port}: {last_error}")
 
             # 2. Valida resposta do endpoint /login
             with urllib.request.urlopen(url_login, timeout=5) as resp:
                 self.assertEqual(resp.status, 200)
-                cabecalhos = dict(resp.getheaders())
-                self.assertIn("text/html", cabecalhos.get("Content-Type", ""))
-                corpo = resp.read().decode("utf-8")
-                self.assertIn("9RTKSync", corpo)
-                self.assertIn("<!DOCTYPE html>", corpo)
+                headers = dict(resp.getheaders())
+                self.assertIn("text/html", headers.get("Content-Type", ""))
+                body = resp.read().decode("utf-8")
+                self.assertIn("9RTKSync", body)
+                self.assertIn("<!DOCTYPE html>", body)
 
             # The container has no gateway database mounted.
             with self.assertRaises(urllib.error.HTTPError) as error:
@@ -86,11 +86,11 @@ class Test9RTKSyncContainer(unittest.TestCase):
                 self.assertEqual(response.read(), b"DATABASE_NOT_READY")
 
             # 4. Valida execução da CLI dentro do container
-            codigo_saida, saida = container.exec(["9rtksync", "--help"])
-            self.assertEqual(codigo_saida, 0, f"Comando 9rtksync --help falhou com código {codigo_saida}: {saida}")
-            texto_saida = saida.decode("utf-8")
-            self.assertIn("9RTKSync", texto_saida)
-            self.assertIn("--daemon", texto_saida)
+            exit_code, output = container.exec(["9rtksync", "--help"])
+            self.assertEqual(exit_code, 0, f"Comando 9rtksync --help falhou com código {exit_code}: {output}")
+            output_text = output.decode("utf-8")
+            self.assertIn("9RTKSync", output_text)
+            self.assertIn("--daemon", output_text)
 
 
 if __name__ == "__main__":

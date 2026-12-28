@@ -1,4 +1,5 @@
-.PHONY: rede-de-inferencia setup test test-container venv run status docker-build docker-run clean
+# legacy-name
+.PHONY: inference-network rede-de-inferencia setup test test-container venv run status docker-build docker-run clean
 
 # Cria o .env a partir do .env.example. Nunca sobrescreve um .env existente:
 # ele carrega os seus segredos, e um `make setup` distraido nao pode apaga-los.
@@ -8,12 +9,15 @@
 # seja dona dela: qualquer uma pode subir primeiro, e derrubar uma nao leva a
 # rede junto. O preco e que ela precisa existir antes do primeiro `up`, e o
 # compose so diz "network declared as external, but could not be found".
-rede-de-inferencia:
+inference-network:
 	@docker network inspect rtk-inference-net >/dev/null 2>&1 \
 		|| docker network create rtk-inference-net >/dev/null \
 		&& echo "rede rtk-inference-net pronta."
 
-setup: rede-de-inferencia
+# legacy-name: the old target still works
+rede-de-inferencia: inference-network
+
+setup: inference-network
 	@if [ -f .env ]; then \
 		echo ".env ja existe — preservado."; \
 	else \

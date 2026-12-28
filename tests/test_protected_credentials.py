@@ -20,7 +20,7 @@ import unittest.mock
 from nine_rtksync.config import Settings
 from nine_rtksync.daemon import ENCRYPTED_BY_GATEWAY, SyncEngine
 from nine_rtksync.gateway import (
-    credencial_protegida,
+    credential_is_protected,
     empty_envelope,
     get_active_api_key,
     get_all_connections,
@@ -41,7 +41,7 @@ class TestThePredicate(unittest.TestCase):
     def test_the_two_known_forms_are_protected(self):
         for value in (ENVELOPE, ENVELOPE_TEXT, "  " + ENVELOPE_TEXT, json.dumps(ENVELOPE), ENC_TEXT, "enc:v2:anything"):
             with self.subTest(value=value):
-                self.assertTrue(credencial_protegida(value))
+                self.assertTrue(credential_is_protected(value))
 
     def test_a_credential_in_clear_is_not(self):
         for value in (
@@ -60,7 +60,7 @@ class TestThePredicate(unittest.TestCase):
             "{not json at all",
         ):
             with self.subTest(value=value):
-                self.assertFalse(credencial_protegida(value))
+                self.assertFalse(credential_is_protected(value))
 
 
 class FakeDiscovery:

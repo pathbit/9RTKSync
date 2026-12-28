@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from .identidade import NOME_DO_PRODUTO
+from .identity import PRODUCT_NAME
 from .logs import get_logger
 
 
@@ -20,7 +20,7 @@ def _extract_log_lines(res: Any) -> List[str]:
 
     lines: List[str] = []
     if res.get("error"):
-        lines.append(f"ERRO: {res['error']}")
+        lines.append(f"ERROR: {res['error']}")
 
     for detail in res.get("details", []) or []:
         actions = detail.get("actions") or []
@@ -40,7 +40,7 @@ class CronScheduler:
         self,
         sync_callback: Callable[[], Dict[str, Any]],
         interval_seconds: int = 300,
-        name: str = f"{NOME_DO_PRODUTO}-Cron",
+        name: str = f"{PRODUCT_NAME}-Cron",
     ):
         self.sync_callback = sync_callback
         self.interval_seconds = max(10, interval_seconds)

@@ -65,8 +65,8 @@ def parse_iso_or_str_to_ms(val: Any) -> Optional[int]:
             return None
         # Try direct numeric conversion
         try:
-            num = float(val)
-            return int(num * 1000) if num < 1e11 else int(num)
+            number = float(val)
+            return int(number * 1000) if number < 1e11 else int(number)
         except (ValueError, OverflowError):
             pass
 

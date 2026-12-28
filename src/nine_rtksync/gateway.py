@@ -1,6 +1,6 @@
 """Tudo o que sabe o que ESTE gateway guarda, e onde.
 
-Junto de `identidade.py`, é o único módulo do pacote que pode divergir dos
+Junto de `identity.py`, é o único módulo do pacote que pode divergir dos
 irmãos: os três painéis desenham as mesmas telas, mas um lê SQLite, outro lê
 SQLite com outro schema e o terceiro fala HTTP com um Postgres atrás. Essa
 diferença é real e não se apaga -- o que se faz é confiná-la aqui, atrás de uma
@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .credential_check import looks_encrypted
-from .identidade import NOME_DO_GATEWAY, NOME_DO_PRODUTO
+from .identity import GATEWAY_NAME, PRODUCT_NAME
 from .models import (
     HEALTH_ACTIVE,
     HEALTH_EXPIRING_SOON,
@@ -49,17 +49,17 @@ from .models import (
 # Timeout da sondagem ao gateway. Curto de proposito: a pagina e montada no
 # servidor, e o operador espera por ela. Constante nomeada porque um timeout
 # esquecido aqui pendura a thread que serve a requisicao.
-TIMEOUT_DE_SONDAGEM = 3.0
+PROBE_TIMEOUT = 3.0
 
 # Tempo de vida do catalogo memorizado. Ele sai de uma requisicao HTTP a este
 # gateway e muda de hora em hora, nao de segundo em segundo: relê-lo a cada
 # desenho da pagina cobraria uma viagem de rede por F5. O cache fica AQUI, e nao
 # em web.py, porque o custo que ele evita e deste gateway -- o irmao que guarda
 # o catalogo no proprio banco nao paga viagem nenhuma e nao precisa de cache.
-TTL_DO_CATALOGO = 120.0
+CATALOG_TTL = 120.0
 
-_catalogo_memorizado: Dict[str, tuple] = {}
-_trava_do_catalogo = threading.Lock()
+_cached_catalog: Dict[str, tuple] = {}
+_catalog_lock = threading.Lock()
 
 # Texto exato da coluna `data` de cada linha, como ESTA thread o leu por último
 # em `get_all_connections` (ou gravou depois em `update_connection_data`). O
@@ -71,27 +71,27 @@ _trava_do_catalogo = threading.Lock()
 # ciclo roda, e uma memória comum trocaria o retrato do ciclo pelo texto novo --
 # a conferência passaria e o que o gateway escreveu seria sobrescrito do mesmo
 # jeito.
-_linhas_lidas = threading.local()
+_rows_read = threading.local()
 
 
 # A cura para o banco que existe mas que ESTE usuario nao alcanca. Ha variantes
 # do gateway que rodam com uid proprio e fecham o diretorio de dados so para
 # si; o sincronizador que sobe com outro uid nao enxerga nem o arquivo.
-CURA_DE_PERMISSAO = (
+PERMISSION_FIX = (
     "Run the synchronizer with the same uid:gid as the gateway (the user: line of the "
     "compose file) and with the gateway's data volume mounted read-write."
 )
 
 # O que o SQLite responde quando o arquivo existe e o sistema nega a este
 # usuario a leitura ou a escrita.
-RECUSAS_DO_SQLITE = ("unable to open database file", "readonly database")
+SQLITE_REFUSALS = ("unable to open database file", "readonly database")
 
 # Onde o gateway guardava o estado antes do banco SQLite, e onde alguns forks
 # (o n9router, por exemplo) ainda guardam: um JSON unico na pasta de dados.
-ARQUIVO_DE_ESTADO_JSON = "db.json"
+JSON_STATE_FILE = "db.json"
 
 
-def banco_em_json(db_path: str) -> str:
+def find_json_state(db_path: str) -> str:
     """Por que esperar pelo banco nao adianta; "" quando adianta ou ele ja existe.
 
     So responde quando o SQLite NAO existe e ha um ``db.json`` na pasta do banco
@@ -102,20 +102,20 @@ def banco_em_json(db_path: str) -> str:
     """
     if not db_path or os.path.exists(db_path):
         return ""
-    pasta = os.path.dirname(os.path.abspath(db_path))
-    for onde in (pasta, os.path.dirname(pasta)):
-        achado = os.path.join(onde, ARQUIVO_DE_ESTADO_JSON)
-        if os.path.isfile(achado):
+    folder = os.path.dirname(os.path.abspath(db_path))
+    for location in (folder, os.path.dirname(folder)):
+        found_path = os.path.join(location, JSON_STATE_FILE)
+        if os.path.isfile(found_path):
             return (
-                f"No SQLite database at {db_path}, and {achado} exists: this gateway keeps its "
-                f"state in a JSON file (n9router does, and so did {NOME_DO_GATEWAY} before it "
-                f"moved to SQLite). {NOME_DO_PRODUTO} works only with the SQLite store. If the "
+                f"No SQLite database at {db_path}, and {found_path} exists: this gateway keeps its "
+                f"state in a JSON file (n9router does, and so did {GATEWAY_NAME} before it "
+                f"moved to SQLite). {PRODUCT_NAME} works only with the SQLite store. If the "
                 "gateway is still starting or migrating, the next cycle finds the database."
             )
     return ""
 
 
-def banco_sem_permissao(db_path: str, erro: Optional[BaseException] = None) -> str:
+def db_permission_error(db_path: str, error: Optional[BaseException] = None) -> str:
     """Por que ESTE usuario nao pode usar o banco, ja com a cura; "" quando pode.
 
     Banco que ainda nao existe NAO e falta de permissao: o gateway o cria ao
@@ -133,55 +133,55 @@ def banco_sem_permissao(db_path: str, erro: Optional[BaseException] = None) -> s
         # Um diretorio no lugar do arquivo tambem "nao abre", e nao por falta
         # de permissao: a cura seria outra.
         return ""
-    if erro is None:
+    if error is None:
         try:
             os.stat(db_path)
-        except PermissionError as negado:
-            causa = negado.strerror or "Permission denied"
+        except PermissionError as denied:
+            cause = denied.strerror or "Permission denied"
         except OSError:
             return ""  # ainda nao existe
         else:
             if os.access(db_path, os.R_OK | os.W_OK):
                 return ""
-            causa = "not readable and writable by this user"
-    elif isinstance(erro, sqlite3.Error) and any(r in str(erro) for r in RECUSAS_DO_SQLITE):
-        causa = str(erro)
+            cause = "not readable and writable by this user"
+    elif isinstance(error, sqlite3.Error) and any(r in str(error) for r in SQLITE_REFUSALS):
+        cause = str(error)
     else:
         return ""
 
     # O dono do caminho mais proximo que da para olhar e, quase sempre, o uid
     # do gateway: e o numero que o operador precisa por na linha ``user:``.
-    dono = ""
-    caminho = db_path
-    while caminho and not dono:
+    owner = ""
+    path = db_path
+    while path and not owner:
         try:
-            visto = os.stat(caminho)
-            dono = f" and {caminho} belongs to {visto.st_uid}:{visto.st_gid}"
+            info = os.stat(path)
+            owner = f" and {path} belongs to {info.st_uid}:{info.st_gid}"
         except OSError:
-            if os.path.dirname(caminho) == caminho:
+            if os.path.dirname(path) == path:
                 break
-            caminho = os.path.dirname(caminho)
+            path = os.path.dirname(path)
     uid = getattr(os, "getuid", lambda: "?")()
     gid = getattr(os, "getgid", lambda: "?")()
     return (
-        f"No access to the gateway database {db_path} ({causa}): this process runs as "
-        f"uid:gid {uid}:{gid}{dono}. {CURA_DE_PERMISSAO}"
+        f"No access to the gateway database {db_path} ({cause}): this process runs as "
+        f"uid:gid {uid}:{gid}{owner}. {PERMISSION_FIX}"
     )
 
 
 def get_db_connection(db_path: str) -> sqlite3.Connection:
     """Open connection to SQLite with timeout and Row factory."""
     if not os.path.exists(db_path):
-        negado = banco_sem_permissao(db_path)
-        if negado:
-            raise PermissionError(negado)
+        denied = db_permission_error(db_path)
+        if denied:
+            raise PermissionError(denied)
         raise FileNotFoundError(f"SQLite database not found at: {db_path}")
     try:
         conn = sqlite3.connect(db_path, timeout=15.0)
-    except sqlite3.Error as erro:
-        negado = banco_sem_permissao(db_path, erro)
-        if negado:
-            raise PermissionError(negado) from erro
+    except sqlite3.Error as error:
+        denied = db_permission_error(db_path, error)
+        if denied:
+            raise PermissionError(denied) from error
         raise
     conn.row_factory = sqlite3.Row
     return conn
@@ -189,20 +189,20 @@ def get_db_connection(db_path: str) -> sqlite3.Connection:
 
 # Colunas de providerConnections que este modulo le e grava SEM conferir antes
 # se existem (get_all_connections, update_connection_data, upsert_connection).
-COLUNAS_USADAS = ("id", "provider", "name", "data", "createdAt", "updatedAt")
+USED_COLUMNS = ("id", "provider", "name", "data", "createdAt", "updatedAt")
 
 
-def banco_gravavel(db_path: str) -> bool:
+def db_is_writable(db_path: str) -> bool:
     """Se este processo consegue ler E gravar o banco: sem isso nenhum ciclo conclui.
 
     E a pergunta do ``/healthz``. Um banco legivel e nao gravavel (o caso do
     ``user:`` diferente do uid do gateway) lista conexoes no ``--status`` e
     falha em todo ciclo; dizer "saudavel" ali escondia o defeito.
     """
-    return not banco_sem_permissao(db_path)
+    return not db_permission_error(db_path)
 
 
-def banco_utilizavel(db_path: str) -> Tuple[bool, str]:
+def db_is_usable(db_path: str) -> Tuple[bool, str]:
     """Diz se o arquivo em `db_path` e um banco que este sincronizador sabe ler.
 
     Devolve `(True, "")` ou `(False, motivo)`. NUNCA cria nem modifica nada: o
@@ -216,8 +216,8 @@ def banco_utilizavel(db_path: str) -> Tuple[bool, str]:
     """
     if not db_path or not os.path.exists(db_path):
         return False, (
-            banco_sem_permissao(db_path)
-            or banco_em_json(db_path)
+            db_permission_error(db_path)
+            or find_json_state(db_path)
             or f"SQLite database not found at: {db_path}"
         )
     if os.path.isdir(db_path):
@@ -234,44 +234,44 @@ def banco_utilizavel(db_path: str) -> Tuple[bool, str]:
     conn = None
     try:
         conn = sqlite3.connect(uri, uri=True, timeout=15.0)
-        colunas = {
-            str(linha[1]).lower()
-            for linha in conn.execute("PRAGMA table_info(providerConnections)")
+        columns = {
+            str(row[1]).lower()
+            for row in conn.execute("PRAGMA table_info(providerConnections)")
         }
-    except sqlite3.Error as erro:
-        return False, banco_sem_permissao(db_path, erro) or f"{erro} ({db_path})"
+    except sqlite3.Error as error:
+        return False, db_permission_error(db_path, error) or f"{error} ({db_path})"
     finally:
         if conn is not None:
             conn.close()
 
-    if not colunas:
+    if not columns:
         return False, (
-            f"{db_path} is not a {NOME_DO_GATEWAY} database: "
+            f"{db_path} is not a {GATEWAY_NAME} database: "
             "the providerConnections table is missing"
         )
-    faltam = [nome for nome in COLUNAS_USADAS if nome.lower() not in colunas]
-    if faltam:
+    missing = [name for name in USED_COLUMNS if name.lower() not in columns]
+    if missing:
         return False, (
-            f"{db_path} is not a {NOME_DO_GATEWAY} database: "
-            f"providerConnections has no column {', '.join(faltam)}"
+            f"{db_path} is not a {GATEWAY_NAME} database: "
+            f"providerConnections has no column {', '.join(missing)}"
         )
     return True, ""
 
 
 # O `/healthz` responde sem sessão: a resposta vale por alguns segundos, para que
 # repeti-lo não abra o SQLite a cada pedido.
-VALIDADE_DA_PRONTIDAO_SEGUNDOS = 5.0
-_prontidao: Dict[str, Tuple[float, bool]] = {}
+READINESS_TTL_SECONDS = 5.0
+_readiness: Dict[str, Tuple[float, bool]] = {}
 
 
-def banco_pronto(db_path: str) -> bool:
+def db_is_ready(db_path: str) -> bool:
     """Se o banco é deste gateway e pode ser gravado, com a resposta guardada por pouco tempo."""
-    agora = time.monotonic()
-    visto = _prontidao.get(db_path)
-    if visto is None or agora - visto[0] >= VALIDADE_DA_PRONTIDAO_SEGUNDOS:
-        pronto = bool(db_path) and banco_utilizavel(db_path)[0] and banco_gravavel(db_path)
-        visto = _prontidao[db_path] = (agora, pronto)
-    return visto[1]
+    now = time.monotonic()
+    cached = _readiness.get(db_path)
+    if cached is None or now - cached[0] >= READINESS_TTL_SECONDS:
+        ready = bool(db_path) and db_is_usable(db_path)[0] and db_is_writable(db_path)
+        cached = _readiness[db_path] = (now, ready)
+    return cached[1]
 
 
 def get_all_connections(db_path: str) -> List[ConnectionRecord]:
@@ -301,10 +301,10 @@ def get_all_connections(db_path: str) -> List[ConnectionRecord]:
             result.append(record)
         # Remember the exact stored text of every row: update_connection_data
         # only writes a row that still holds it.
-        _linhas_lidas.textos = {(db_path, r["id"]): r["data"] for r in rows}
-        _linhas_lidas.cofre = cofre = _linhas_no_cofre(conn, db_path)
+        _rows_read.text_columns = {(db_path, r["id"]): r["data"] for r in rows}
+        _rows_read.vault = vault = _vault_rows(conn, db_path)
         for record in result:
-            record.encrypted_credential = cofre.get((db_path, record.id)) or _tipo_protegido(record.data)
+            record.encrypted_credential = vault.get((db_path, record.id)) or _protected_type(record.data)
         return result
     finally:
         conn.close()
@@ -312,36 +312,36 @@ def get_all_connections(db_path: str) -> List[ConnectionRecord]:
 
 # Colunas em que as reescritas em Go guardam, cifrados, os segredos que tiram
 # de `data` quando o cofre delas esta ligado (ROUTER_MASTER_KEY).
-COLUNAS_DO_COFRE = ("secretCiphertext", "tokenCiphertext", "refreshCiphertext")
+VAULT_COLUMNS = ("secretCiphertext", "tokenCiphertext", "refreshCiphertext")
 
 # Os campos de `data` que são credencial: com um deles cifrado, a linha só é monitorada.
 CREDENTIAL_FIELDS = ("accessToken", "refreshToken", "apiKey", "clientSecret")
 
 
-def _tipo_protegido(data: Dict[str, Any]) -> str:
+def _protected_type(data: Dict[str, Any]) -> str:
     """"oauth" ou "api_key" quando um campo de credencial está cifrado em `data`; senão ""."""
-    values = [data.get(nome) for nome in CREDENTIAL_FIELDS]
-    if not any(credencial_protegida(v) and not empty_envelope(v) for v in values):
+    values = [data.get(name) for name in CREDENTIAL_FIELDS]
+    if not any(credential_is_protected(v) and not empty_envelope(v) for v in values):
         return ""
     return "oauth" if data.get("accessToken") or data.get("refreshToken") else "api_key"
 
 
-def _linhas_no_cofre(conn: sqlite3.Connection, db_path: str) -> Dict[Tuple[str, str], str]:
+def _vault_rows(conn: sqlite3.Connection, db_path: str) -> Dict[Tuple[str, str], str]:
     """``(db_path, id)`` das linhas com segredo no cofre do gateway -> ``"oauth"`` ou ``"api_key"``."""
-    existentes = {linha[1] for linha in conn.execute("PRAGMA table_info(providerConnections)")}
-    presentes = [nome for nome in COLUNAS_DO_COFRE if nome in existentes]
-    if not presentes:
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(providerConnections)")}
+    present = [name for name in VAULT_COLUMNS if name in existing]
+    if not present:
         return {}
-    cheia = "COALESCE({}, '') <> ''".format
-    filtro = " OR ".join(cheia(nome) for nome in presentes)
-    de_token = " OR ".join(cheia(nome) for nome in presentes if nome != "secretCiphertext") or "0"
+    non_empty = "COALESCE({}, '') <> ''".format
+    where_clause = " OR ".join(non_empty(name) for name in present)
+    has_token = " OR ".join(non_empty(name) for name in present if name != "secretCiphertext") or "0"
     return {
-        (db_path, linha[0]): "oauth" if linha[1] else "api_key"
-        for linha in conn.execute(f"SELECT id, ({de_token}) FROM providerConnections WHERE {filtro}")
+        (db_path, row[0]): "oauth" if row[1] else "api_key"
+        for row in conn.execute(f"SELECT id, ({has_token}) FROM providerConnections WHERE {where_clause}")
     }
 
 
-def linha_no_cofre(db_path: str, connection_id: str) -> bool:
+def row_in_vault(db_path: str, connection_id: str) -> bool:
     """Se a linha, como ESTA thread a leu por ultimo, tem segredo no cofre do gateway.
 
     Numa linha assim o `data` nao traz a credencial: ela esta cifrada em outra
@@ -349,7 +349,7 @@ def linha_no_cofre(db_path: str, connection_id: str) -> bool:
     pelo nome do provedor gravaria ali, em claro, o token achado no host -- ao
     lado da credencial que o operador mandou cifrar.
     """
-    return (db_path, connection_id) in getattr(_linhas_lidas, "cofre", ())
+    return (db_path, connection_id) in getattr(_rows_read, "vault", ())
 
 
 def update_connection_data(db_path: str, connection_id: str, new_data: Dict[str, Any]) -> bool:
@@ -375,14 +375,14 @@ def update_connection_data(db_path: str, connection_id: str, new_data: Dict[str,
             # an emoji and stored as an escape) has no UTF-8 form, and SQLite
             # refuses it: written escaped, as it was stored.
             data_str = json.dumps(new_data, separators=(",", ":"))
-        lidas = getattr(_linhas_lidas, "textos", None)
-        if lidas is None:
-            lidas = _linhas_lidas.textos = {}
-        chave = (db_path, connection_id)
-        if chave in lidas:
+        cached_texts = getattr(_rows_read, "text_columns", None)
+        if cached_texts is None:
+            cached_texts = _rows_read.text_columns = {}
+        key = (db_path, connection_id)
+        if key in cached_texts:
             cursor.execute(
                 "UPDATE providerConnections SET data = ?, updatedAt = ? WHERE id = ? AND data IS ?",
-                (data_str, now_iso, connection_id, lidas[chave]),
+                (data_str, now_iso, connection_id, cached_texts[key]),
             )
         else:
             cursor.execute(
@@ -392,7 +392,7 @@ def update_connection_data(db_path: str, connection_id: str, new_data: Dict[str,
         conn.commit()
         if cursor.rowcount > 0:
             # The second write of the same cycle compares against this text.
-            lidas[chave] = data_str
+            cached_texts[key] = data_str
             return True
         return False
     finally:
@@ -496,14 +496,14 @@ def upsert_combos(db_path: str, combos_list: List[tuple]) -> int:
         conn.close()
 
 
-def _tabela_existe(conn: sqlite3.Connection, nome: str) -> bool:
+def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
     """Se a tabela existe nesta instalacao do gateway.
 
     O schema do gateway cresce entre versoes. Perguntar antes de consultar e o
     que faz um cartao cair para o estado vazio em vez de derrubar a pagina toda.
     """
     cursor = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name = ?", (nome,)
+        "SELECT name FROM sqlite_master WHERE type='table' AND name = ?", (name,)
     )
     return cursor.fetchone() is not None
 
@@ -522,20 +522,20 @@ def get_all_api_keys(db_path: str) -> List[Dict[str, Any]]:
     """
     conn = get_db_connection(db_path)
     try:
-        if not _tabela_existe(conn, "apiKeys"):
+        if not _table_exists(conn, "apiKeys"):
             return []
 
         # So pede o que a instalacao realmente tem: uma coluna ausente faria a
         # consulta inteira falhar e o cartao sumir da tela.
-        presentes = {linha[1] for linha in conn.execute("PRAGMA table_info(apiKeys)")}
-        colunas = [c for c in ("id", "name", "machineId", "isActive", "createdAt") if c in presentes]
-        if "id" not in colunas:
+        present = {row[1] for row in conn.execute("PRAGMA table_info(apiKeys)")}
+        columns = [c for c in ("id", "name", "machineId", "isActive", "createdAt") if c in present]
+        if "id" not in columns:
             return []
 
-        resultado: List[Dict[str, Any]] = []
-        for linha in conn.execute(f"SELECT {', '.join(colunas)} FROM apiKeys"):
-            item = dict(linha)
-            resultado.append({
+        result: List[Dict[str, Any]] = []
+        for row in conn.execute(f"SELECT {', '.join(columns)} FROM apiKeys"):
+            item = dict(row)
+            result.append({
                 "id": str(item.get("id") or ""),
                 "name": item.get("name") or "",
                 "machineId": item.get("machineId") or "",
@@ -545,18 +545,18 @@ def get_all_api_keys(db_path: str) -> List[Dict[str, Any]]:
                 # instalacao antiga.
                 "isActive": bool(item["isActive"]) if item.get("isActive") is not None else True,
             })
-        resultado.sort(key=lambda k: (k["name"] or k["id"]).lower())
-        return resultado
+        result.sort(key=lambda k: (k["name"] or k["id"]).lower())
+        return result
     finally:
         conn.close()
 
 
 # Chaves do envelope AES-GCM com que uma das variantes do gateway cifra as
 # credenciais em repouso.
-CHAVES_DO_ENVELOPE = ("v", "iv", "tag", "data")
+ENVELOPE_KEYS = ("v", "iv", "tag", "data")
 
 
-def credencial_protegida(valor: Any) -> bool:
+def credential_is_protected(value: Any) -> bool:
     """Se o gateway cifrou este valor em repouso e ele NAO e a credencial em claro.
 
     Sao duas formas na familia: o texto que comeca por ``enc:`` e o envelope
@@ -565,14 +565,14 @@ def credencial_protegida(valor: Any) -> bool:
     assim nunca pode sair numa requisicao: ele nao autentica, e a recusa que
     voltaria nao diz nada sobre a credencial.
     """
-    if looks_encrypted(valor):
+    if looks_encrypted(value):
         return True
-    if isinstance(valor, str) and valor.lstrip().startswith("{"):
+    if isinstance(value, str) and value.lstrip().startswith("{"):
         try:
-            valor = json.loads(valor)
+            value = json.loads(value)
         except ValueError:
             return False
-    return isinstance(valor, dict) and all(chave in valor for chave in CHAVES_DO_ENVELOPE)
+    return isinstance(value, dict) and all(key in value for key in ENVELOPE_KEYS)
 
 
 def empty_envelope(value: Any) -> bool:
@@ -582,7 +582,7 @@ def empty_envelope(value: Any) -> bool:
     has no key at all. There is no credential behind it, so it must not take a
     keyless local instance out of the health check.
     """
-    if not credencial_protegida(value) or looks_encrypted(value):
+    if not credential_is_protected(value) or looks_encrypted(value):
         return False
     if isinstance(value, str):
         value = json.loads(value)
@@ -591,13 +591,13 @@ def empty_envelope(value: Any) -> bool:
 
 # O que algumas variantes do gateway guardam na coluna ``key`` no lugar do
 # segredo, quando a chave e criada pelo painel delas: so o hash.
-MARCADORES_DE_HASH = ("argon2id:", "sha256:")
+HASH_MARKERS = ("argon2id:", "sha256:")
 
 # Sinais de valor mascarado para exibicao ("sk-abc***1234").
-SINAIS_DE_MASCARA = ("*", "...")
+MASK_SIGNS = ("*", "...")
 
 
-def _chave_utilizavel(valor: Any) -> bool:
+def _is_usable_key(value: Any) -> bool:
     """Se o valor guardado pode ser o segredo que vai no cabecalho ``Authorization``.
 
     Chave guardada so como hash (um byte NUL seguido de ``argon2id:`` numa
@@ -608,11 +608,11 @@ def _chave_utilizavel(valor: Any) -> bool:
     mascaras com reticencias ou marcadores usam. E um valor cifrado em repouso
     (``credencial_protegida``) nao sai em requisicao nenhuma.
     """
-    if not isinstance(valor, str) or not valor or credencial_protegida(valor):
+    if not isinstance(value, str) or not value or credential_is_protected(value):
         return False
-    if any(ord(c) < 32 or ord(c) >= 127 for c in valor):
+    if any(ord(c) < 32 or ord(c) >= 127 for c in value):
         return False
-    return not any(sinal in valor for sinal in MARCADORES_DE_HASH + SINAIS_DE_MASCARA)
+    return not any(marker in value for marker in HASH_MARKERS + MASK_SIGNS)
 
 
 def get_active_api_key(db_path: str) -> str:
@@ -641,24 +641,24 @@ def get_active_api_key(db_path: str) -> str:
     """
     conn = get_db_connection(db_path)
     try:
-        if not _tabela_existe(conn, "apiKeys"):
+        if not _table_exists(conn, "apiKeys"):
             return ""
         # Chave com prazo vencido continua ``isActive = 1`` no banco, e o gateway
         # a recusa: escolhe-la deixava o cartao em "o gateway nao respondeu"
         # com uma chave valida logo abaixo. A coluna nao existe em toda variante.
-        colunas = {linha[1] for linha in conn.execute("PRAGMA table_info(apiKeys)")}
-        validade = ", expiresAt" if "expiresAt" in colunas else ""
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(apiKeys)")}
+        expiry = ", expiresAt" if "expiresAt" in columns else ""
         cursor = conn.execute(
-            f"SELECT key{validade} FROM apiKeys WHERE isActive = 1 ORDER BY createdAt ASC"
+            f"SELECT key{expiry} FROM apiKeys WHERE isActive = 1 ORDER BY createdAt ASC"
         )
-        agora_ms = int(time.time() * 1000)
-        for linha in cursor:
-            if validade:
-                vence_ms = to_epoch_ms(linha[1])
-                if vence_ms is not None and vence_ms <= agora_ms:
+        now_ms = int(time.time() * 1000)
+        for row in cursor:
+            if expiry:
+                expires_ms = to_epoch_ms(row[1])
+                if expires_ms is not None and expires_ms <= now_ms:
                     continue
-            if _chave_utilizavel(linha[0]):
-                return linha[0]
+            if _is_usable_key(row[0]):
+                return row[0]
         return ""
     except sqlite3.Error:
         # Instalacao sem a coluna ``key``: sem chave, sem catalogo, sem queda.
@@ -703,19 +703,19 @@ def get_all_combos(db_path: str) -> List[Dict[str, Any]]:
 # Resultados possiveis da leitura. Sao tres porque "vazio" nao explica nada: o
 # operador precisa distinguir "o gateway nao publica modelo nenhum" de "nao deu
 # para perguntar", e a tela diz qual dos tres aconteceu.
-CATALOGO_OK = "ok"
-CATALOGO_SEM_CHAVE = "no_key"
-CATALOGO_INACESSIVEL = "unreachable"
+CATALOG_OK = "ok"
+CATALOG_NO_KEY = "no_key"
+CATALOG_UNREACHABLE = "unreachable"
 
 # Timeout curto: a pagina e montada no servidor e o operador espera por ela.
 CATALOG_TIMEOUT_SECONDS = 6.0
 
-USER_AGENT = f"{NOME_DO_PRODUTO}/1.0"
+USER_AGENT = f"{PRODUCT_NAME}/1.0"
 
 # O gateway publica os combos no MESMO catalogo, marcados com este dono. Eles
 # ficam de fora daqui porque ja tem cartao proprio -- lista-los duas vezes faria
 # a contagem de modelos mentir.
-DONO_DE_COMBO = "combo"
+COMBO_OWNER = "combo"
 
 
 def fetch_gateway_models(
@@ -730,51 +730,51 @@ def fetch_gateway_models(
     um cartao nao respondeu.
     """
     if not router_url:
-        return CATALOGO_INACESSIVEL, []
+        return CATALOG_UNREACHABLE, []
     if not api_key:
-        return CATALOGO_SEM_CHAVE, []
+        return CATALOG_NO_KEY, []
 
     url = f"{router_url.rstrip('/')}/v1/models"
-    requisicao = urllib.request.Request(url, method="GET")
-    requisicao.add_header("User-Agent", USER_AGENT)
+    req = urllib.request.Request(url, method="GET")
+    req.add_header("User-Agent", USER_AGENT)
     # Cabecalho que NAO acompanha redirecionamento: o ``urllib`` reenvia os
     # cabecalhos comuns ao destino de um 3xx, e a chave do gateway iria parar
     # no host que a resposta apontou, sem ninguem ter decidido isso.
-    requisicao.add_unredirected_header("Authorization", f"Bearer {api_key}")
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
 
-    enviar = opener or urllib.request.urlopen
+    send = opener or urllib.request.urlopen
     try:
-        with enviar(requisicao, timeout=timeout) as resposta:
-            corpo = resposta.read().decode("utf-8", errors="replace")
-        dados = json.loads(corpo) if corpo.strip() else {}
+        with send(req, timeout=timeout) as response:
+            body = response.read().decode("utf-8", errors="replace")
+        data = json.loads(body) if body.strip() else {}
     except (urllib.error.URLError, OSError, ValueError):
         # URLError cobre o HTTPError (401 de chave recusada, 5xx do gateway);
         # ValueError, a resposta que nao e JSON. Em todos, o fato observavel e o
         # mesmo: nao ha catalogo para mostrar.
-        return CATALOGO_INACESSIVEL, []
+        return CATALOG_UNREACHABLE, []
 
-    entradas = dados.get("data") if isinstance(dados, dict) else dados
-    if not isinstance(entradas, list):
-        return CATALOGO_INACESSIVEL, []
+    entries = data.get("data") if isinstance(data, dict) else data
+    if not isinstance(entries, list):
+        return CATALOG_UNREACHABLE, []
 
-    modelos = []
-    for entrada in entradas:
-        if not isinstance(entrada, dict):
+    models = []
+    for entry in entries:
+        if not isinstance(entry, dict):
             continue
-        identificador = entrada.get("id")
-        dono = str(entrada.get("owned_by") or "")
-        if not identificador or dono == DONO_DE_COMBO:
+        identifier = entry.get("id")
+        owner = str(entry.get("owned_by") or "")
+        if not identifier or owner == COMBO_OWNER:
             continue
-        modelos.append({
-            "id": str(identificador),
-            "name": entrada.get("name") or str(identificador),
-            "provider": dono,
-            "source": entrada.get("root") or "",
-            "supportedEndpoints": entrada.get("supportedEndpoints") or [],
+        models.append({
+            "id": str(identifier),
+            "name": entry.get("name") or str(identifier),
+            "provider": owner,
+            "source": entry.get("root") or "",
+            "supportedEndpoints": entry.get("supportedEndpoints") or [],
         })
 
-    modelos.sort(key=lambda m: (m["provider"].lower(), m["id"].lower()))
-    return CATALOGO_OK, modelos
+    models.sort(key=lambda m: (m["provider"].lower(), m["id"].lower()))
+    return CATALOG_OK, models
 
 
 # The catalogue names a provider by its short alias (the gateway's provider registry,
@@ -812,18 +812,18 @@ def build_registered_models(
     gateway e fica sem dona -- e ai a linha diz "nao verificado" em vez de
     herdar a saude de alguem.
     """
-    por_provedor: Dict[str, List[ConnectionRecord]] = {}
-    for conexao in connections:
-        por_provedor.setdefault(str(conexao.provider or "").lower(), []).append(conexao)
+    by_provider: Dict[str, List[ConnectionRecord]] = {}
+    for connection in connections:
+        by_provider.setdefault(str(connection.provider or "").lower(), []).append(connection)
 
-    def dona(alias: str) -> Optional[ConnectionRecord]:
+    def owner_of(alias: str) -> Optional[ConnectionRecord]:
         ids = PROVIDER_IDS_OF_ALIAS.get(alias, ()) + (alias,)
-        contas = [c for i in dict.fromkeys(ids) if i for c in por_provedor.get(i, [])]
-        return min(contas, key=_health_rank, default=None)
+        accounts = [c for i in dict.fromkeys(ids) if i for c in by_provider.get(i, [])]
+        return min(accounts, key=_health_rank, default=None)
 
     return [
-        RegisteredModelRecord.from_entry(entrada, dona(str(entrada.get("provider") or "").lower()))
-        for entrada in entries
+        RegisteredModelRecord.from_entry(entry, owner_of(str(entry.get("provider") or "").lower()))
+        for entry in entries
     ]
 
 
@@ -832,7 +832,7 @@ def build_registered_models(
 # ---------------------------------------------------------------------------
 
 
-def sondar(router_url: str) -> Dict[str, Any]:
+def probe_models(router_url: str) -> Dict[str, Any]:
     """Diz se o gateway responde, e em quanto tempo.
 
     Sem cache: quem decide guardar o resultado é `web.py`, que é comum aos três.
@@ -841,26 +841,26 @@ def sondar(router_url: str) -> Dict[str, Any]:
     """
     if not router_url:
         return {"url": router_url, "online": True, "statusCode": 200, "latencyMs": 0}
-    comeco = time.time()
+    started_at = time.time()
     try:
-        pedido = urllib.request.Request(
-            router_url, headers={"User-Agent": f"{NOME_DO_PRODUTO}-Healthcheck/1.0"}
+        request = urllib.request.Request(
+            router_url, headers={"User-Agent": f"{PRODUCT_NAME}-Healthcheck/1.0"}
         )
-        with urllib.request.urlopen(pedido, timeout=TIMEOUT_DE_SONDAGEM) as resposta:
-            codigo = resposta.status
-    except urllib.error.HTTPError as erro:
-        codigo = erro.code
+        with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT) as response:
+            code = response.status
+    except urllib.error.HTTPError as error:
+        code = error.code
     except Exception:
-        codigo = 0
+        code = 0
     return {
         "url": router_url,
-        "online": 0 < codigo < 500,
-        "statusCode": codigo,
-        "latencyMs": int((time.time() - comeco) * 1000),
+        "online": 0 < code < 500,
+        "statusCode": code,
+        "latencyMs": int((time.time() - started_at) * 1000),
     }
 
 
-def carregar_painel(settings: Any) -> Dict[str, Any]:
+def load_dashboard_data(settings: Any) -> Dict[str, Any]:
     """Lê deste gateway tudo o que a tela precisa, com as oito chaves de sempre.
 
     Assinatura fixa nos três irmãos, e as MESMAS oito chaves sempre presentes:
@@ -881,47 +881,47 @@ def carregar_painel(settings: Any) -> Dict[str, Any]:
     """
     db_path = getattr(settings, "db_path", "") or ""
     router_url = getattr(settings, "router_url", "") or ""
-    banco_existe = bool(db_path and os.path.exists(db_path))
+    db_exists = bool(db_path and os.path.exists(db_path))
     # De um banco que nao e deste gateway nao se le nada: nem conexao, nem
     # combo, nem a chave que autentica a leitura do catalogo.
-    utilizavel = banco_existe and banco_utilizavel(db_path)[0]
+    usable = db_exists and db_is_usable(db_path)[0]
 
-    conexoes: List[Any] = []
+    connections: List[Any] = []
     combos: List[Dict[str, Any]] = []
-    chaves: List[Any] = []
-    if utilizavel:
+    keys: List[Any] = []
+    if usable:
         try:
-            conexoes = get_all_connections(db_path)
+            connections = get_all_connections(db_path)
         except Exception:
-            conexoes = []
+            connections = []
         try:
             combos = get_all_combos(db_path)
         except Exception:
             combos = []
         try:
-            chaves = [VirtualKeyRecord.from_row(linha) for linha in get_all_api_keys(db_path)]
+            keys = [VirtualKeyRecord.from_row(row) for row in get_all_api_keys(db_path)]
         except Exception:
-            chaves = []
+            keys = []
 
-    estado_do_catalogo, entradas = CATALOGO_INACESSIVEL, []
-    if utilizavel:
-        estado_do_catalogo, entradas = ler_catalogo(
+    catalog_state, entries = CATALOG_UNREACHABLE, []
+    if usable:
+        catalog_state, entries = read_catalog(
             router_url, db_path, getattr(settings, "router_api_key", "") or ""
         )
-    modelos = build_registered_models(entradas, conexoes)
+    models = build_registered_models(entries, connections)
 
     return {
-        "connections": conexoes,
-        "keys": chaves,
-        "models": modelos,
+        "connections": connections,
+        "keys": keys,
+        "models": models,
         "combos": combos,
         # Este gateway não guarda orçamento nem teto por chave: não há o que
         # conferir, e a lista vazia é a resposta honesta.
         "findings": [],
         "counters": {
-            "connections": len(conexoes),
-            "keys": len(chaves),
-            "models": len(modelos),
+            "connections": len(connections),
+            "keys": len(keys),
+            "models": len(models),
             "combos": len(combos),
             "findings": 0,
         },
@@ -929,27 +929,27 @@ def carregar_painel(settings: Any) -> Dict[str, Any]:
         # existe para que o formato do retorno seja o mesmo nos três.
         "probe": {},
         "model_states": {
-            "catalog": estado_do_catalogo,
+            "catalog": catalog_state,
             # "missing" quando o arquivo nao existe (ou nao da para olhar);
             # "incompatible" quando existe e nao e um banco deste gateway.
-            "db": "ok" if utilizavel else (
-                "incompatible" if banco_existe or banco_em_json(db_path) else "missing"
+            "db": "ok" if usable else (
+                "incompatible" if db_exists or find_json_state(db_path) else "missing"
             ),
         },
     }
 
 
-def esquece_o_catalogo() -> None:
+def forget_catalog() -> None:
     """Descarta o catálogo memorizado para que a próxima leitura vá à rede.
 
     Chamado depois de uma ação do operador: sem isto, o painel continuaria a
     mostrar por até dois minutos o estado anterior ao que ele acabou de fazer.
     """
-    with _trava_do_catalogo:
-        _catalogo_memorizado.clear()
+    with _catalog_lock:
+        _cached_catalog.clear()
 
 
-def ler_catalogo(
+def read_catalog(
     router_url: str, db_path: str, router_api_key: str = ""
 ) -> Tuple[str, List[Dict[str, Any]]]:
     """Catálogo do gateway, memorizado por `TTL_DO_CATALOGO`.
@@ -963,23 +963,23 @@ def ler_catalogo(
     lida: há variantes do gateway que guardam ali só o hash.
     """
     if not db_path or not os.path.exists(db_path):
-        return CATALOGO_INACESSIVEL, []
+        return CATALOG_UNREACHABLE, []
 
-    agora = time.time()
-    with _trava_do_catalogo:
-        gravado_em, resultado = _catalogo_memorizado.get(router_url, (0.0, None))
-        if resultado is not None and (agora - gravado_em) < TTL_DO_CATALOGO:
-            return resultado
+    now = time.time()
+    with _catalog_lock:
+        stored_at, result = _cached_catalog.get(router_url, (0.0, None))
+        if result is not None and (now - stored_at) < CATALOG_TTL:
+            return result
 
     try:
-        resultado = fetch_gateway_models(router_url, router_api_key or get_active_api_key(db_path))
+        result = fetch_gateway_models(router_url, router_api_key or get_active_api_key(db_path))
     except Exception:
         # Banco travado, arquivo sumindo no meio da leitura: o cartao cai para o
         # estado vazio em vez de levar a pagina inteira junto.
-        resultado = (CATALOGO_INACESSIVEL, [])
+        result = (CATALOG_UNREACHABLE, [])
 
     # The first key may be created at any moment: that answer is not worth keeping.
-    if resultado[0] != CATALOGO_SEM_CHAVE:
-        with _trava_do_catalogo:
-            _catalogo_memorizado[router_url] = (agora, resultado)
-    return resultado
+    if result[0] != CATALOG_NO_KEY:
+        with _catalog_lock:
+            _cached_catalog[router_url] = (now, result)
+    return result

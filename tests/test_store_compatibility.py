@@ -28,7 +28,7 @@ from unittest.mock import patch
 from nine_rtksync.cli import print_status_table
 from nine_rtksync.config import Settings
 from nine_rtksync.daemon import SyncEngine
-from nine_rtksync.gateway import banco_utilizavel, carregar_painel, esquece_o_catalogo
+from nine_rtksync.gateway import db_is_usable, load_dashboard_data, forget_catalog
 from nine_rtksync.logs import get_logger
 
 GATEWAY = "http://gateway.invalid:20128"
@@ -70,8 +70,8 @@ class StoreCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, True)
         self.db_path = os.path.join(self.folder, "data.sqlite")
         # The catalogue is memorized per gateway address for two minutes.
-        esquece_o_catalogo()
-        self.addCleanup(esquece_o_catalogo)
+        forget_catalog()
+        self.addCleanup(forget_catalog)
 
     def create(self, schema):
         con = sqlite3.connect(self.db_path)
@@ -93,7 +93,7 @@ class StoreCase(unittest.TestCase):
 class TestWhatIsAStoreOfThisGateway(StoreCase):
     def test_the_schema_of_the_family_is_usable(self):
         self.create(FAMILY_SCHEMA)
-        self.assertEqual(banco_utilizavel(self.db_path), (True, ""))
+        self.assertEqual(db_is_usable(self.db_path), (True, ""))
 
     def test_more_columns_than_the_ones_used_are_fine(self):
         # The rewrites add columns of their own next to the ones every variant has.
@@ -104,25 +104,25 @@ class TestWhatIsAStoreOfThisGateway(StoreCase):
                 createdAt TEXT, updatedAt TEXT, tokenCiphertext BLOB, tokenWrappedDEK BLOB);
             """
         )
-        self.assertEqual(banco_utilizavel(self.db_path), (True, ""))
+        self.assertEqual(db_is_usable(self.db_path), (True, ""))
 
     def test_column_names_are_compared_as_sqlite_compares_them(self):
         self.create(
             "CREATE TABLE providerConnections (ID TEXT, Provider TEXT, NAME TEXT, Data TEXT,"
             " createdat TEXT, UPDATEDAT TEXT);"
         )
-        self.assertEqual(banco_utilizavel(self.db_path), (True, ""))
+        self.assertEqual(db_is_usable(self.db_path), (True, ""))
 
     def test_a_file_that_does_not_exist_is_not_usable(self):
-        usable, reason = banco_utilizavel(self.db_path)
+        usable, reason = db_is_usable(self.db_path)
         self.assertFalse(usable)
         self.assertEqual(reason, f"SQLite database not found at: {self.db_path}")
-        self.assertEqual(banco_utilizavel(""), (False, "SQLite database not found at: "))
+        self.assertEqual(db_is_usable(""), (False, "SQLite database not found at: "))
 
     def test_a_file_that_is_not_sqlite_is_not_usable(self):
         Path(self.db_path).write_text("This is a synthetic invalid database.", encoding="utf-8")
 
-        usable, reason = banco_utilizavel(self.db_path)
+        usable, reason = db_is_usable(self.db_path)
 
         self.assertFalse(usable)
         self.assertEqual(reason, f"file is not a database ({self.db_path})")
@@ -130,7 +130,7 @@ class TestWhatIsAStoreOfThisGateway(StoreCase):
     def test_an_empty_file_is_not_usable(self):
         Path(self.db_path).write_bytes(b"")
 
-        usable, reason = banco_utilizavel(self.db_path)
+        usable, reason = db_is_usable(self.db_path)
 
         self.assertFalse(usable)
         self.assertIn("the providerConnections table is missing", reason)
@@ -138,7 +138,7 @@ class TestWhatIsAStoreOfThisGateway(StoreCase):
     def test_the_store_of_another_project_is_not_usable(self):
         self.create(FOREIGN_SCHEMA)
 
-        usable, reason = banco_utilizavel(self.db_path)
+        usable, reason = db_is_usable(self.db_path)
 
         self.assertFalse(usable)
         self.assertEqual(
@@ -149,7 +149,7 @@ class TestWhatIsAStoreOfThisGateway(StoreCase):
     def test_a_connections_table_without_the_columns_used_is_not_usable(self):
         self.create("CREATE TABLE providerConnections (id TEXT PRIMARY KEY, data TEXT, updatedAt TEXT);")
 
-        usable, reason = banco_utilizavel(self.db_path)
+        usable, reason = db_is_usable(self.db_path)
 
         self.assertFalse(usable)
         self.assertEqual(
@@ -159,7 +159,7 @@ class TestWhatIsAStoreOfThisGateway(StoreCase):
         )
 
     def test_a_directory_is_not_usable(self):
-        usable, reason = banco_utilizavel(self.folder)
+        usable, reason = db_is_usable(self.folder)
         self.assertFalse(usable)
         self.assertEqual(reason, f"{self.folder} is a directory, not a database file")
 
@@ -173,7 +173,7 @@ class TestWhatIsAStoreOfThisGateway(StoreCase):
             return real_stat(path, *args, **kwargs)
 
         with patch("os.stat", side_effect=stat):
-            usable, reason = banco_utilizavel(self.db_path)
+            usable, reason = db_is_usable(self.db_path)
 
         self.assertFalse(usable)
         self.assertIn("same uid:gid as the gateway", reason)
@@ -183,14 +183,14 @@ class TestWhatIsAStoreOfThisGateway(StoreCase):
         self.create(FAMILY_SCHEMA)
 
         with patch("sqlite3.connect", side_effect=sqlite3.OperationalError("unable to open database file")):
-            usable, reason = banco_utilizavel(self.db_path)
+            usable, reason = db_is_usable(self.db_path)
 
         self.assertFalse(usable)
         self.assertIn("same uid:gid as the gateway", reason)
 
     def test_the_reason_never_carries_what_the_store_holds(self):
         self.create(FOREIGN_SCHEMA)
-        _, reason = banco_utilizavel(self.db_path)
+        _, reason = db_is_usable(self.db_path)
         for secret in ("access_fake", "refresh_fake", "sk-FAKE-foreign-000000000"):
             self.assertNotIn(secret, reason)
 
@@ -205,7 +205,7 @@ class TestAskingLeavesNoTrace(StoreCase):
         before = (sorted(os.listdir(self.folder)), digest(self.db_path), os.stat(self.db_path).st_mtime_ns)
         self.assertEqual(before[0], ["data.sqlite"])
 
-        self.assertEqual(banco_utilizavel(self.db_path), (True, ""))
+        self.assertEqual(db_is_usable(self.db_path), (True, ""))
 
         after = (sorted(os.listdir(self.folder)), digest(self.db_path), os.stat(self.db_path).st_mtime_ns)
         self.assertEqual(after, before)
@@ -220,13 +220,13 @@ class TestAskingLeavesNoTrace(StoreCase):
         gateway.commit()
         self.assertTrue(os.path.exists(self.db_path + "-wal"))
 
-        self.assertEqual(banco_utilizavel(self.db_path), (True, ""))
+        self.assertEqual(db_is_usable(self.db_path), (True, ""))
 
     def test_a_refused_store_is_left_byte_for_byte_as_it_was(self):
         self.create(FOREIGN_SCHEMA)
         before = (sorted(os.listdir(self.folder)), digest(self.db_path))
 
-        banco_utilizavel(self.db_path)
+        db_is_usable(self.db_path)
         engine = SyncEngine(Settings(db_path=self.db_path, validate_credentials=False, enable_web=False))
         with self.assertLogs(get_logger(), level="INFO"):
             engine.sync_all()
@@ -389,7 +389,7 @@ class TestThePanelSaysTheStoreIsNotOk(StoreCase):
             raise OSError("no network in this test")
 
         with patch("urllib.request.urlopen", side_effect=answer):
-            panel = carregar_painel(Settings(db_path=self.db_path, router_url=GATEWAY))
+            panel = load_dashboard_data(Settings(db_path=self.db_path, router_url=GATEWAY))
         return panel, sent
 
     def test_the_store_of_another_project_is_incompatible_and_nothing_of_it_is_used(self):

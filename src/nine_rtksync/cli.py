@@ -5,8 +5,8 @@ import sys
 
 from .config import Settings
 from .daemon import SyncEngine, run_daemon
-from .identidade import NOME_DO_GATEWAY, NOME_DO_PRODUTO
-from .gateway import banco_sem_permissao, banco_utilizavel, get_all_combos, get_all_connections
+from .identity import GATEWAY_NAME, PRODUCT_NAME
+from .gateway import db_permission_error, db_is_usable, get_all_combos, get_all_connections
 from .logs import setup_logging
 
 
@@ -20,7 +20,7 @@ STATUS_MARKERS = {
 
 def print_status_table(settings: Settings):
     """Render a formatted table displaying the status of all connections in terminal."""
-    usable, reason = banco_utilizavel(settings.db_path)
+    usable, reason = db_is_usable(settings.db_path)
     if not usable:
         print(f"[ERROR] {reason}", file=sys.stderr)
         sys.exit(1)
@@ -29,7 +29,7 @@ def print_status_table(settings: Settings):
         combos = get_all_combos(settings.db_path)
     except Exception as e:
         # A refusal of access names its cure; any other failure is shown as it is.
-        reason = banco_sem_permissao(settings.db_path, e) or e
+        reason = db_permission_error(settings.db_path, e) or e
         print(f"[ERROR] Error querying SQLite database ({settings.db_path}): {reason}", file=sys.stderr)
         sys.exit(1)
 
@@ -43,7 +43,7 @@ def print_status_table(settings: Settings):
     print("  " + "-" * 74)
 
     for c in conns:
-        tipo = "OAuth 2.0" if c.is_oauth else ("API Key" if c.has_api_key else "Other")
+        type_label = "OAuth 2.0" if c.is_oauth else ("API Key" if c.has_api_key else "Other")
         rem = c.remaining_seconds
         if c.is_oauth:
             if rem is None:
@@ -59,7 +59,7 @@ def print_status_table(settings: Settings):
 
         status_icon = STATUS_MARKERS.get(c.health_status, "[ERROR]")
         # The name column is nullable in the gateway's schema.
-        print(f"  {c.provider:<16} {(c.name or '')[:25]:<26} {tipo:<10} {status_icon} {c.health_status:<7} {val_str:<14}")
+        print(f"  {c.provider:<16} {(c.name or '')[:25]:<26} {type_label:<10} {status_icon} {c.health_status:<7} {val_str:<14}")
 
     print(f"\n[*] Resilience & Fallback Combos ({len(combos)}):")
     print(f"  {'COMBO NAME':<26} {'TYPE':<12} {'CASCADE MODELS'}")
@@ -73,9 +73,9 @@ def print_status_table(settings: Settings):
     print("\n" + "=" * 76 + "\n")
 
     # Listou, mas nenhum ciclo consegue gravar: sair com 0 escondia isso de um script.
-    recusa = banco_sem_permissao(settings.db_path)
-    if recusa:
-        print(f"[ERROR] {recusa}", file=sys.stderr)
+    refusal = db_permission_error(settings.db_path)
+    if refusal:
+        print(f"[ERROR] {refusal}", file=sys.stderr)
         sys.exit(1)
 
 
@@ -105,7 +105,7 @@ def recovery_notice(recovery_file: str, recovery_hash: str) -> str:
     )
 
 
-def anunciar_recuperacao(settings: Settings, logger) -> bool:
+def announce_recovery(settings: Settings, logger) -> bool:
     """Gera, uma vez, a credencial de recuperação e diz onde ela está.
 
     É a porta de volta ao painel para quem esqueceu a senha definida na tela. O
@@ -124,13 +124,13 @@ def anunciar_recuperacao(settings: Settings, logger) -> bool:
 
 def main():
     parser = argparse.ArgumentParser(
-        prog=NOME_DO_PRODUTO,
-        description=f"{NOME_DO_PRODUTO} · {NOME_DO_GATEWAY} Universal Token & Connection Synchronizer",
+        prog=PRODUCT_NAME,
+        description=f"{PRODUCT_NAME} · {GATEWAY_NAME} Universal Token & Connection Synchronizer",
     )
     parser.add_argument(
         "--db-path",
         dest="db_path",
-        help=f"Path to {NOME_DO_GATEWAY} SQLite database (data.sqlite)",
+        help=f"Path to {GATEWAY_NAME} SQLite database (data.sqlite)",
     )
     parser.add_argument(
         "--status",
@@ -217,7 +217,7 @@ def main():
         print_status_table(settings)
         return
 
-    recuperacao_pronta = anunciar_recuperacao(settings, logger)
+    recovery_ready = announce_recovery(settings, logger)
 
     if args.once:
         engine = SyncEngine(settings)
@@ -233,8 +233,8 @@ def main():
         return
 
     # Daemon mode (default)
-    pendente = None if recuperacao_pronta else (lambda: anunciar_recuperacao(settings, logger))
-    run_daemon(settings, pendente)
+    pending_request = None if recovery_ready else (lambda: announce_recovery(settings, logger))
+    run_daemon(settings, pending_request)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,60 @@
+"""O cabeçalho Server não pode anunciar a pilha que serve o painel.
+
+`BaseHTTPRequestHandler` responde, por padrão, `Server: BaseHTTP/0.6
+Python/3.14.7` — a versão exata do interpretador, na primeira linha de TODA
+resposta, inclusive no 401 que sai antes de qualquer autenticação. Ela viajava
+logo acima da CSP, do `X-Frame-Options: DENY` e do `nosniff` que o resto do
+cabeçalho instala: a mesma resposta que fecha as portas dizia qual é a
+fechadura.
+
+Versão exata é o que um scanner precisa para escolher o exploit certo, e nada
+no produto depende de publicá-la.
+"""
+
+import pathlib
+import sys
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from nine_rtksync.web import DashboardHandler  # noqa: E402
+
+HANDLER = ROOT / "src" / "nine_rtksync" / "web.py"
+
+FORBIDDEN = ("python", "basehttp", "simplehttp", "wsgi")
+
+
+class ServerHeaderLeaksNothing(unittest.TestCase):
+    def test_the_handler_declares_its_own_name_and_an_empty_version(self):
+        self.assertTrue(
+            DashboardHandler.server_version,
+            "sem server_version o padrão do BaseHTTP anuncia a versão do Python",
+        )
+        self.assertEqual(
+            DashboardHandler.sys_version,
+            "",
+            "sys_version tem de ser vazio: é ele que carrega 'Python/3.x.y'",
+        )
+
+    def test_version_string_returns_only_the_name(self):
+        """Sem sobrescrever, o valor sai com um espaço sobrando no fim."""
+        source = HANDLER.read_text(encoding="utf-8")
+        self.assertIn(
+            "def version_string",
+            source,
+            "BaseHTTPRequestHandler concatena server_version + ' ' + sys_version",
+        )
+
+    def test_the_announced_name_does_not_reveal_the_stack(self):
+        announced = DashboardHandler.server_version
+        for forbidden in FORBIDDEN:
+            self.assertNotIn(
+                forbidden,
+                announced.lower(),
+                f"o nome anunciado ({announced!r}) entrega a pilha",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

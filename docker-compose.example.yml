@@ -113,7 +113,7 @@ services:
   # --- Acesso remoto (opcional, nao sobe por padrao) -----------------------
   #
   # Os dois servicos abaixo so existem quando voce pede o perfil:
-  #   docker compose --profile tunel   up -d   # URL publica via Cloudflare
+  #   docker compose --profile tunnel   up -d   # URL publica via Cloudflare
   #   docker compose --profile tailnet up -d   # no na sua tailnet (nada publicado)
   #
   # ANTES DE LIGAR QUALQUER UM DOS DOIS, leia docs/wiki/Remote-Access.md. O
@@ -121,16 +121,19 @@ services:
   # login" e "Require API key" ligados nele antes de subir um tunel -- o
   # proprio painel do gateway avisa ("Change the default dashboard password
   # before activating the tunnel").
-  9rtk-tunel:
+  # Upgrading: run `up -d --remove-orphans` once, or a tunnel started under the
+  # former service name keeps the gateway public.
+  9rtk-tunnel:
     # Um container em vez do botao do gateway: no 9Router 0.6.5 o botao baixa o
     # cloudflared para a pasta de dados DENTRO do container do gateway, e nada
     # no compose registra isso (lido nos arquivos da imagem; o botao nao foi
     # acionado). Aqui o tunel e uma peca declarada, que sobe e desce com o
     # resto e deixa rastro no compose.
     image: cloudflare/cloudflared:latest
-    container_name: 9rtk-tunel
-    hostname: 9rtk-tunel
-    profiles: ["tunel"]
+    container_name: 9rtk-tunnel
+    hostname: 9rtk-tunnel
+    # legacy-name: `--profile tunel` still starts it
+    profiles: ["tunnel", "tunel"]
     restart: unless-stopped
     # Sem TUNNEL_TOKEN: quick tunnel, URL aleatoria a cada subida, zero
     # configuracao, boa para uma demonstracao. Com TUNNEL_TOKEN de um tunel

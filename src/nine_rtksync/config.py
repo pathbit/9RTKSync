@@ -15,7 +15,7 @@ from .auth import (
     verify_credentials,
     is_recovery_credential,
 )
-from .fronteira import le_nomes_permitidos, le_proxies_confiaveis
+from .boundary import parse_allowed_hosts, parse_trusted_proxies
 
 
 def _is_truthy(val: str) -> bool:
@@ -118,10 +118,10 @@ class Settings:
 
         Sem a pasta ainda, não gera: um hash só em memória não abriria o painel.
         """
-        arquivo = self.get_recovery_file_path()
-        if not self.recovery_folder_ready() and not resolve_recovery_hash(arquivo):
+        file_path = self.get_recovery_file_path()
+        if not self.recovery_folder_ready() and not resolve_recovery_hash(file_path):
             return "", False
-        return ensure_recovery_hash(arquivo)
+        return ensure_recovery_hash(file_path)
 
     def get_stored_credentials(self) -> Optional[Tuple[str, str]]:
         """Credenciais gravadas pela tela, ou None quando o ambiente é autoritativo."""
@@ -344,6 +344,6 @@ class Settings:
                 "CREDENTIAL_CHECK_TIMEOUT", os.environ.get("CREDENTIAL_CHECK_TIMEOUT", "8"), 8.0, float
             ),
             dashboard_auth_from_env=auth_from_env,
-            trusted_proxies=le_proxies_confiaveis(os.environ.get("TRUSTED_PROXIES", "")),
-            allowed_hosts=le_nomes_permitidos(os.environ.get("ALLOWED_HOSTS", "")),
+            trusted_proxies=parse_trusted_proxies(os.environ.get("TRUSTED_PROXIES", "")),
+            allowed_hosts=parse_allowed_hosts(os.environ.get("ALLOWED_HOSTS", "")),
         )

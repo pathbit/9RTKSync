@@ -86,7 +86,7 @@ class TestWebAuth(unittest.TestCase):
         import http.client
         import urllib.parse
         conn = http.client.HTTPConnection("127.0.0.1", self.settings.web_port, timeout=3.0)
-        body = urllib.parse.urlencode({"usuario": "admin", "senha": "testpassword"})
+        body = urllib.parse.urlencode({"username": "admin", "password": "testpassword"})
         conn.request("POST", "/login", body=body, headers={
             "Content-Type": "application/x-www-form-urlencoded",
             "X-Forwarded-Proto": "https",
@@ -102,7 +102,7 @@ class TestWebAuth(unittest.TestCase):
         import http.client
         import urllib.parse
         conn = http.client.HTTPConnection("127.0.0.1", self.settings.web_port, timeout=3.0)
-        body = urllib.parse.urlencode({"usuario": "admin", "senha": "testpassword"})
+        body = urllib.parse.urlencode({"username": "admin", "password": "testpassword"})
         conn.request("POST", "/login", body=body, headers={
             "Content-Type": "application/x-www-form-urlencoded",
         })

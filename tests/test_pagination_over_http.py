@@ -1,0 +1,80 @@
+"""A paginação chega ao navegador: `?pag_<grid>=2` mostra a segunda página.
+
+`pagination.py` e `render.py` já sabiam paginar, e os testes deles chamam o
+renderizador direto. Faltava o `web.py` entregar a query string a ele: pelo
+HTTP, o link da página 2 recarregava sempre a primeira. Estes testes sobem o
+servidor e pedem a página como o navegador pede.
+"""
+
+import base64
+import json
+import os
+import re
+import sqlite3
+import tempfile
+import unittest
+import urllib.request
+
+from nine_rtksync import pagination
+from nine_rtksync import web as web_server
+from nine_rtksync.config import Settings
+
+# Mais que uma página e menos que duas: a segunda existe e não está cheia.
+TOTAL = pagination.PER_PAGE + 2
+
+
+class TestPaginationOverHttp(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp_dir = tempfile.TemporaryDirectory()
+        cls.db_path = os.path.join(cls.tmp_dir.name, "data.sqlite")
+        with sqlite3.connect(cls.db_path) as conn:
+            conn.execute(
+                "CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, "
+                "data TEXT, createdAt TEXT, updatedAt TEXT)"
+            )
+            conn.execute("CREATE TABLE combos (id TEXT PRIMARY KEY, name TEXT, models TEXT, kind TEXT)")
+            for i in range(1, TOTAL + 1):
+                conn.execute(
+                    "INSERT INTO providerConnections VALUES (?,?,?,?,?,?)",
+                    (f"c{i:02d}", "openai", f"conta-pag-{i:02d}", json.dumps({"apiKey": "sk-teste"}),
+                     "2026-09-12T00:00:00Z", "2026-09-12T00:00:00Z"),
+                )
+
+        cls.settings = Settings(
+            db_path=cls.db_path, web_host="127.0.0.1", web_port=0,
+            dashboard_user="admin", dashboard_password="senha-forte",
+            dashboard_auth_from_env=True,
+        )
+        cls.server = web_server.start_web_server(
+            "127.0.0.1", 0, cls.db_path, router_url="", settings=cls.settings
+        )
+        cls.base_url = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        cls.auth = base64.b64encode(b"admin:senha-forte").decode()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.tmp_dir.cleanup()
+
+    def _names(self, path: str) -> set:
+        req = urllib.request.Request(self.base_url + path)
+        req.add_header("Authorization", f"Basic {self.auth}")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            body = resp.read().decode("utf-8")
+        return set(re.findall(r"conta-pag-\d\d", body))
+
+    def test_the_second_page_shows_the_rows_the_first_one_does_not(self):
+        first_page = self._names("/")
+        second_page = self._names("/?page_connections=2")
+        self.assertEqual(len(first_page), pagination.PER_PAGE)
+        self.assertEqual(len(second_page), TOTAL - pagination.PER_PAGE)
+        self.assertFalse(first_page & second_page, "a página 2 repetiu linhas da página 1")
+
+    def test_the_page_of_another_grid_does_not_move_this_one(self):
+        self.assertEqual(self._names("/?page_models=2"), self._names("/"))
+
+
+if __name__ == "__main__":
+    unittest.main()

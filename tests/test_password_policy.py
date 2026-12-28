@@ -157,29 +157,29 @@ class TestEnvManagedAuthNeedsAPassword(unittest.TestCase):
 
     def setUp(self):
         self.original = {
-            chave: os.environ.get(chave)
-            for chave in ("DASHBOARD_USER", "DASHBOARD_PASSWORD")
+            key: os.environ.get(key)
+            for key in ("DASHBOARD_USER", "DASHBOARD_PASSWORD")
         }
-        self.addCleanup(self.restaurar)
-        for chave in self.original:
-            os.environ.pop(chave, None)
+        self.addCleanup(self.restore)
+        for key in self.original:
+            os.environ.pop(key, None)
 
     # self.settings() carrega um .env do diretorio atual quando existe, e o
     # fluxo documentado (`make setup`) cria justamente esse arquivo. Sem apontar
     # para um caminho inexistente, a suite passaria a ler a senha real de quem
     # configurou a propria stack -- e falharia na maquina de quem seguiu a
     # documentacao, que e o pior lugar para uma falha aparecer.
-    SEM_ARQUIVO = "/nao-existe/.env"
+    NO_FILE = "/nao-existe/.env"
 
     def settings(self):
-        return Settings.from_env(self.SEM_ARQUIVO)
+        return Settings.from_env(self.NO_FILE)
 
-    def restaurar(self):
-        for chave, valor in self.original.items():
-            if valor is None:
-                os.environ.pop(chave, None)
+    def restore(self):
+        for key, value in self.original.items():
+            if value is None:
+                os.environ.pop(key, None)
             else:
-                os.environ[chave] = valor
+                os.environ[key] = value
 
     def test_only_the_user_set_is_not_env_managed(self):
         os.environ["DASHBOARD_USER"] = "admin"

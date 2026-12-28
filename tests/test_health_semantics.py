@@ -20,31 +20,31 @@ from nine_rtksync.models import ConnectionRecord
 from nine_rtksync.render import render_refresh_reason
 
 
-def agora_mais(segundos: int) -> str:
-    return (datetime.now(timezone.utc) + timedelta(seconds=segundos)).isoformat().replace(
+def now_plus(seconds: int) -> str:
+    return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat().replace(
         "+00:00", "Z"
     )
 
 
-def conexao(provider: str = "groq", **dados) -> ConnectionRecord:
+def connection(provider: str = "groq", **data) -> ConnectionRecord:
     return ConnectionRecord(
         id="c1",
         provider=provider,
         name="Teste",
         created_at="2026-01-01",
         updated_at="2026-01-01",
-        data_raw=json.dumps(dados),
+        data_raw=json.dumps(data),
     )
 
 
-class TestTravaDeRateLimitVencida(unittest.TestCase):
+class TestExpiredRateLimitLock(unittest.TestCase):
     def test_a_hold_still_in_the_future_keeps_the_connection_limited(self):
-        c = conexao(apiKey="gsk_x", rateLimitedUntil=agora_mais(600))
+        c = connection(apiKey="gsk_x", rateLimitedUntil=now_plus(600))
         self.assertTrue(c.rate_limit_active)
         self.assertEqual(c.health_status, "rate_limited")
 
     def test_an_expired_hold_releases_the_connection(self):
-        c = conexao(apiKey="gsk_x", rateLimitedUntil=agora_mais(-600), credentialState="valid")
+        c = connection(apiKey="gsk_x", rateLimitedUntil=now_plus(-600), credentialState="valid")
         self.assertFalse(c.rate_limit_active)
         self.assertEqual(
             c.health_status,
@@ -54,19 +54,19 @@ class TestTravaDeRateLimitVencida(unittest.TestCase):
 
     def test_an_epoch_in_milliseconds_is_understood_too(self):
         self.assertTrue(
-            conexao(apiKey="k", rateLimitedUntil=int((time.time() + 600) * 1000)).rate_limit_active
+            connection(apiKey="k", rateLimitedUntil=int((time.time() + 600) * 1000)).rate_limit_active
         )
         self.assertFalse(
-            conexao(apiKey="k", rateLimitedUntil=int((time.time() - 600) * 1000)).rate_limit_active
+            connection(apiKey="k", rateLimitedUntil=int((time.time() - 600) * 1000)).rate_limit_active
         )
 
     def test_no_hold_at_all_is_not_a_hold(self):
-        self.assertFalse(conexao(apiKey="k").rate_limit_active)
+        self.assertFalse(connection(apiKey="k").rate_limit_active)
 
 
-class TestLocalNaoSondadaNaoAlegaSaude(unittest.TestCase):
+class TestUnprobedLocalClaimsNoHealth(unittest.TestCase):
     def test_a_brand_new_local_connection_is_not_checked_yet(self):
-        c = conexao("openai-compatible-chat-ollama-local", baseUrl="http://127.0.0.1:11434/v1")
+        c = connection("openai-compatible-chat-ollama-local", baseUrl="http://127.0.0.1:11434/v1")
         self.assertEqual(
             c.health_status,
             "not_checked",
@@ -74,7 +74,7 @@ class TestLocalNaoSondadaNaoAlegaSaude(unittest.TestCase):
         )
 
     def test_a_probed_local_connection_is_active(self):
-        c = conexao(
+        c = connection(
             "openai-compatible-chat-ollama-local",
             baseUrl="http://127.0.0.1:11434/v1",
             testStatus="active",
@@ -82,7 +82,7 @@ class TestLocalNaoSondadaNaoAlegaSaude(unittest.TestCase):
         self.assertEqual(c.health_status, "active")
 
     def test_a_local_instance_that_did_not_answer_is_unknown(self):
-        c = conexao(
+        c = connection(
             "openai-compatible-chat-ollama-local",
             baseUrl="http://127.0.0.1:11434/v1",
             testStatus="unreachable",
@@ -90,20 +90,20 @@ class TestLocalNaoSondadaNaoAlegaSaude(unittest.TestCase):
         self.assertEqual(c.health_status, "unknown")
 
 
-class TestPainelNaoContradizOBanco(unittest.TestCase):
+class TestDashboardMatchesTheDatabase(unittest.TestCase):
     def test_an_empty_catalog_is_not_reported_as_unreachable(self):
-        c = conexao(
+        c = connection(
             "openai-compatible-chat-ollama-local",
             baseUrl="http://127.0.0.1:11434/v1",
             testStatus="active",
             discoveredModels=[],
         )
-        frase = render_refresh_reason(c, refresh_margin=900, lang="pt")
-        self.assertNotIn("não respondeu", frase)
-        self.assertIn("nenhum modelo", frase)
+        sentence = render_refresh_reason(c, refresh_margin=900, lang="pt")
+        self.assertNotIn("não respondeu", sentence)
+        self.assertIn("nenhum modelo", sentence)
 
     def test_an_instance_that_really_did_not_answer_still_says_so(self):
-        c = conexao(
+        c = connection(
             "openai-compatible-chat-ollama-local",
             baseUrl="http://127.0.0.1:11434/v1",
             testStatus="unreachable",
@@ -111,10 +111,10 @@ class TestPainelNaoContradizOBanco(unittest.TestCase):
         self.assertIn("não respondeu", render_refresh_reason(c, refresh_margin=900, lang="pt"))
 
 
-class TestCarimboDeRenovacao(unittest.TestCase):
+class TestRefreshStamp(unittest.TestCase):
     """O ciclo carimba `lastRefreshAt` só quando houve renovação de verdade."""
 
-    def ciclo(self, renewed: bool):
+    def cycle(self, renewed: bool):
         import os
         import sqlite3
         import tempfile
@@ -135,7 +135,7 @@ class TestCarimboDeRenovacao(unittest.TestCase):
         con.commit()
         con.close()
 
-        class ProviderFalso:
+        class FakeProvider:
             def can_handle(self, conn):
                 return True
 
@@ -143,26 +143,26 @@ class TestCarimboDeRenovacao(unittest.TestCase):
                 return renewed, {"apiKey": "gsk_x", "testStatus": "active"}, []
 
         daemon = SyncEngine(Settings(db_path=db, validate_credentials=False, enable_web=False))
-        daemon.providers = [ProviderFalso()]
+        daemon.providers = [FakeProvider()]
         daemon.sync_all()
 
         con = sqlite3.connect(db)
         con.row_factory = sqlite3.Row
-        linha = con.execute("SELECT data FROM providerConnections WHERE id='c1'").fetchone()
+        line = con.execute("SELECT data FROM providerConnections WHERE id='c1'").fetchone()
         con.close()
-        return json.loads(linha["data"])
+        return json.loads(line["data"])
 
     def test_a_real_renewal_is_stamped(self):
         self.assertIn(
             "lastRefreshAt",
-            self.ciclo(renewed=True),
+            self.cycle(renewed=True),
             "o painel le este campo e nenhum provider o escrevia",
         )
 
     def test_a_plain_probe_is_not_stamped_as_a_renewal(self):
         self.assertNotIn(
             "lastRefreshAt",
-            self.ciclo(renewed=False),
+            self.cycle(renewed=False),
             "verificar nao e renovar: carimbar aqui faria um token parado ha dias "
             "parecer recem renovado a cada ciclo",
         )
@@ -172,7 +172,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestFraseDaSondagem(unittest.TestCase):
+class TestProbeSentence(unittest.TestCase):
     """Um 400 prova que a autenticação passou; a frase tem de dizer isso.
 
     A sonda envia corpo vazio de propósito: o provedor só reclama do corpo
@@ -181,7 +181,7 @@ class TestFraseDaSondagem(unittest.TestCase):
     parecer errado justamente quando estava certo.
     """
 
-    def mensagens(self, estado, detalhe):
+    def messages(self, state, detail):
         import unittest.mock
         from nine_rtksync.credential_check import CheckResult
         from nine_rtksync.providers import ApiKeyProvider
@@ -189,21 +189,21 @@ class TestFraseDaSondagem(unittest.TestCase):
         provider = ApiKeyProvider(validate_credentials=True)
         with unittest.mock.patch(
             "nine_rtksync.providers.api_keys.check_api_key",
-            return_value=CheckResult(state=estado, detail=detalhe, checked_at="2026-01-01T00:00:00Z"),
+            return_value=CheckResult(state=state, detail=detail, checked_at="2026-01-01T00:00:00Z"),
         ):
-            _, _, msgs = provider.check_and_refresh(conexao("groq", apiKey="gsk_a"))
+            _, _, msgs = provider.check_and_refresh(connection("groq", apiKey="gsk_a"))
         return msgs
 
     def test_a_plain_200_reads_as_a_clean_acceptance(self):
         from nine_rtksync.credential_check import STATE_VALID
 
-        m = " ".join(self.mensagens(STATE_VALID, "HTTP 200"))
+        m = " ".join(self.messages(STATE_VALID, "HTTP 200"))
         self.assertIn("Authentication accepted", m)
         self.assertNotIn("refused", m)
 
     def test_a_400_says_what_the_number_means(self):
         from nine_rtksync.credential_check import STATE_VALID
 
-        m = " ".join(self.mensagens(STATE_VALID, "HTTP 400"))
+        m = " ".join(self.messages(STATE_VALID, "HTTP 400"))
         self.assertIn("Authentication accepted", m)
         self.assertIn("probe request itself was refused", m)

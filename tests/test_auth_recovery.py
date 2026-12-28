@@ -197,15 +197,15 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class ColetorDeLog(logging.Handler):
+class LogCollector(logging.Handler):
     """Guarda a mensagem ja formatada de cada registro emitido."""
 
     def __init__(self):
         super().__init__()
-        self.mensagens = []
+        self.messages = []
 
     def emit(self, record):
-        self.mensagens.append(record.getMessage())
+        self.messages.append(record.getMessage())
 
 
 class TestRecoveryHashIsNeverLogged(unittest.TestCase):
@@ -217,35 +217,35 @@ class TestRecoveryHashIsNeverLogged(unittest.TestCase):
 
     def test_the_startup_log_names_the_file_and_never_the_value(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arquivo = os.path.join(tmp, ".dashboard_recovery")
-            valor, gerado = ensure_recovery_hash(arquivo)
-            self.assertTrue(gerado)
-            self.assertTrue(valor)
+            file_path = os.path.join(tmp, ".dashboard_recovery")
+            value, generated = ensure_recovery_hash(file_path)
+            self.assertTrue(generated)
+            self.assertTrue(value)
 
-            coletor = ColetorDeLog()
+            collector = LogCollector()
             logger = logging.getLogger("teste.recuperacao")
-            logger.addHandler(coletor)
+            logger.addHandler(collector)
             logger.setLevel(logging.INFO)
-            self.addCleanup(logger.removeHandler, coletor)
+            self.addCleanup(logger.removeHandler, collector)
 
             # Reproduz exatamente a chamada que o CLI faz ao gerar a credencial.
             logger.warning(
                 "[AUTH] Recovery credential generated for user 'admin'. Read it with: "
                 "docker exec <container> cat %s  (or pin your own with DASHBOARD_RECOVERY_HASH)",
-                arquivo,
+                file_path,
             )
 
-            saida = "\n".join(coletor.mensagens)
-            self.assertNotIn(valor, saida, "o valor da credencial nunca pode aparecer no log")
-            self.assertIn(arquivo, saida, "o log precisa dizer onde ler o valor")
+            output = "\n".join(collector.messages)
+            self.assertNotIn(value, output, "o valor da credencial nunca pode aparecer no log")
+            self.assertIn(file_path, output, "o log precisa dizer onde ler o valor")
 
     def test_the_cli_passes_the_path_and_not_the_hash(self):
         """Guarda contra alguem trocar o argumento do log pelo proprio valor."""
-        chamadas = []
+        call_log = []
 
-        class LoggerFalso:
+        class FakeLogger:
             def warning(self, *args, **kwargs):
-                chamadas.append(args)
+                call_log.append(args)
 
             def info(self, *args, **kwargs):
                 pass
@@ -258,16 +258,16 @@ class TestRecoveryHashIsNeverLogged(unittest.TestCase):
             open(db, "wb").close()
             argv = ["9rtksync", "--daemon", "--db-path", db]
             with unittest.mock.patch("sys.argv", argv), \
-                 unittest.mock.patch.object(nine_rtksync_cli, "setup_logging", return_value=LoggerFalso()), \
+                 unittest.mock.patch.object(nine_rtksync_cli, "setup_logging", return_value=FakeLogger()), \
                  unittest.mock.patch.object(nine_rtksync_cli, "run_daemon", lambda *args: None):
                 nine_rtksync_cli.main()
 
-        self.assertEqual(len(chamadas), 1, "a credencial gerada tem de ser anunciada")
-        for args in chamadas:
-            for argumento in args[1:]:
+        self.assertEqual(len(call_log), 1, "a credencial gerada tem de ser anunciada")
+        for args in call_log:
+            for argument in args[1:]:
                 # 64 hex e a forma do hash de recuperacao.
-                texto = str(argumento)
+                text = str(argument)
                 self.assertFalse(
-                    len(texto) == 64 and all(c in "0123456789abcdef" for c in texto),
-                    f"o CLI passou um valor com forma de credencial para o log: {texto[:8]}...",
+                    len(text) == 64 and all(c in "0123456789abcdef" for c in text),
+                    f"o CLI passou um valor com forma de credencial para o log: {text[:8]}...",
                 )

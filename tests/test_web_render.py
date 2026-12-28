@@ -136,9 +136,9 @@ class TestRenderHelpers(unittest.TestCase):
             "apiKey": "k", "baseUrl": "http://localhost:11434/v1",
             "testStatus": "active", "discoveredModels": [],
         })
-        frase = render.render_refresh_reason(local, 900)
-        self.assertNotIn("não respondeu", frase)
-        self.assertIn("nenhum modelo instalado", frase)
+        sentence = render.render_refresh_reason(local, 900)
+        self.assertNotIn("não respondeu", sentence)
+        self.assertIn("nenhum modelo instalado", sentence)
         self.assertIn("no model installed", render.render_refresh_reason(local, 900, "en"))
 
 
@@ -202,9 +202,9 @@ class TestDashboardMarkup(unittest.TestCase):
         self.assertIn('action="/logout"', page)              # botão Sair
         # Sincronizar dispara pelo agendador, para que a execucao manual
         # apareca no historico junto com as automaticas.
-        self.assertIn('action="/acoes/cron"', page)   # Sincronizar agora
-        self.assertIn('action="/acoes/cron"', page)          # Executar ciclo
-        self.assertIn('action="/acoes/testar-gateway"', page)
+        self.assertIn('action="/actions/cron"', page)   # Sincronizar agora
+        self.assertIn('action="/actions/cron"', page)          # Executar ciclo
+        self.assertIn('action="/actions/test-gateway"', page)
 
     def test_security_banner_appears_only_with_default_password(self):
         self.assertIn("Atenção de segurança", self._page(is_default_password=True))
@@ -245,7 +245,7 @@ class TestDashboardMarkup(unittest.TestCase):
                  "log": ["antigravity · AG: Validade proxima do fim"]},
             ],
         })
-        self.assertIn("modalHistorico", page)
+        self.assertIn("historyModal", page)
         self.assertIn("gateway offline", page)
         self.assertIn("Validade proxima do fim", page)
         self.assertIn("accordion", page)
@@ -262,7 +262,7 @@ class TestDashboardMarkup(unittest.TestCase):
 
     def test_env_mode_hides_the_password_form(self):
         page = self._page(auth_from_env=True)
-        self.assertNotIn('action="/acoes/credenciais"', page)
+        self.assertNotIn('action="/actions/credentials"', page)
         self.assertIn("DASHBOARD_USER", page)
 
     def test_injection_in_connection_name_is_escaped(self):
@@ -341,7 +341,7 @@ class TestDashboardOverHttp(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 401)
 
     def test_flash_message_is_rendered_from_the_query_string(self):
-        with self._get("/?aviso=Ciclo+executado&tom=success") as resp:
+        with self._get("/?notice=Ciclo+executado&tone=success") as resp:
             body = resp.read().decode("utf-8")
         self.assertIn("Ciclo executado", body)
         self.assertIn("alert-success", body)

@@ -12,7 +12,7 @@ from unittest.mock import patch
 from nine_rtksync.combos import sync_combos
 from nine_rtksync.config import Settings
 from nine_rtksync.daemon import SyncEngine
-from nine_rtksync.gateway import build_registered_models, ler_catalogo, esquece_o_catalogo
+from nine_rtksync.gateway import build_registered_models, read_catalog, forget_catalog
 from nine_rtksync.models import ConnectionRecord
 
 
@@ -101,13 +101,13 @@ class Catalogue(unittest.TestCase):
             db = os.path.join(folder, "data.sqlite")
             with sqlite3.connect(db) as conn:
                 conn.execute("CREATE TABLE apiKeys (id TEXT, key TEXT, name TEXT, isActive INTEGER, createdAt TEXT)")
-            esquece_o_catalogo()
-            self.addCleanup(esquece_o_catalogo)
+            forget_catalog()
+            self.addCleanup(forget_catalog)
             url = "http://127.0.0.1:1"
-            self.assertEqual(ler_catalogo(url, db)[0], "no_key")
+            self.assertEqual(read_catalog(url, db)[0], "no_key")
             with sqlite3.connect(db) as conn:
                 conn.execute("INSERT INTO apiKeys VALUES ('1', 'sk-fake', 'k', 1, '')")
-            self.assertNotEqual(ler_catalogo(url, db)[0], "no_key")
+            self.assertNotEqual(read_catalog(url, db)[0], "no_key")
 
 
 if __name__ == "__main__":

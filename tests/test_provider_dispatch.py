@@ -30,22 +30,22 @@ from nine_rtksync.models import ConnectionRecord
 from nine_rtksync.providers import ApiKeyProvider, LocalProvider
 
 
-def conexao(provider: str, **dados) -> ConnectionRecord:
+def connection(provider: str, **data) -> ConnectionRecord:
     return ConnectionRecord(
         id="c1",
         provider=provider,
         name="Teste",
         created_at="2026-01-01",
         updated_at="2026-01-01",
-        data_raw=json.dumps(dados),
+        data_raw=json.dumps(data),
     )
 
 
-class TestLocalNaoEEngolidaPeloHandlerDeChave(unittest.TestCase):
+class TestLocalIsNotTakenByKeyHandler(unittest.TestCase):
     """O sintoma era o Ollama local aparecendo sem modelo nenhum no painel."""
 
     def setUp(self):
-        self.local = conexao(
+        self.local = connection(
             "openai-compatible-chat-ollama-local",
             baseUrl="http://127.0.0.1:11434/v1",
             apiKey="chave-de-fachada",
@@ -59,18 +59,18 @@ class TestLocalNaoEEngolidaPeloHandlerDeChave(unittest.TestCase):
 
     def test_exactly_one_handler_claims_it_and_it_is_the_local_one(self):
         # Reproduz o laço do motor, inclusive a ordem em que ele monta a lista.
-        ordem = [ApiKeyProvider(), LocalProvider()]
-        escolhidos = [p for p in ordem if p.can_handle(self.local)]
-        self.assertEqual(len(escolhidos), 1)
-        self.assertIsInstance(escolhidos[0], LocalProvider)
+        order = [ApiKeyProvider(), LocalProvider()]
+        chosen = [p for p in order if p.can_handle(self.local)]
+        self.assertEqual(len(chosen), 1)
+        self.assertIsInstance(chosen[0], LocalProvider)
 
     def test_a_cloud_key_still_goes_to_the_api_key_handler(self):
-        nuvem = conexao("groq", apiKey="gsk_qualquer")
-        self.assertTrue(ApiKeyProvider().can_handle(nuvem))
-        self.assertFalse(LocalProvider().can_handle(nuvem))
+        cloud = connection("groq", apiKey="gsk_qualquer")
+        self.assertTrue(ApiKeyProvider().can_handle(cloud))
+        self.assertFalse(LocalProvider().can_handle(cloud))
 
 
-class TestVerificacaoNaoERenovacao(unittest.TestCase):
+class TestCheckIsNotRenewal(unittest.TestCase):
     """"N renovadas" precisa significar N credenciais trocadas."""
 
     def test_a_plain_validation_does_not_count_as_a_renewal(self):
@@ -79,19 +79,19 @@ class TestVerificacaoNaoERenovacao(unittest.TestCase):
             "nine_rtksync.providers.api_keys.check_api_key",
             return_value=CheckResult(state=STATE_VALID, detail="ok", checked_at="2026-01-01T00:00:00Z"),
         ):
-            renewed, data, _ = provider.check_and_refresh(conexao("groq", apiKey="gsk_a"))
+            renewed, data, _ = provider.check_and_refresh(connection("groq", apiKey="gsk_a"))
         self.assertFalse(renewed, "verificar chave nao e renovar chave")
         # Mas o resultado da verificacao tem de ser gravado assim mesmo.
         self.assertIsNotNone(data)
         self.assertEqual(data["testStatus"], "active")
 
     def test_a_different_key_on_the_host_is_reported_not_written(self):
-        class DescobertaFalsa:
+        class FakeDiscovery:
             def get_credential_for_provider(self, provider):
                 return {"apiKey": "gsk_nova", "source_path": "~/.config/x"}
 
-        provider = ApiKeyProvider(discovery=DescobertaFalsa(), validate_credentials=False)
-        renewed, data, notes = provider.check_and_refresh(conexao("groq", apiKey="gsk_antiga"))
+        provider = ApiKeyProvider(discovery=FakeDiscovery(), validate_credentials=False)
+        renewed, data, notes = provider.check_and_refresh(connection("groq", apiKey="gsk_antiga"))
         self.assertFalse(renewed)
         self.assertIsNone(data)
         self.assertTrue([n for n in notes if "not written" in n], notes)
@@ -99,28 +99,28 @@ class TestVerificacaoNaoERenovacao(unittest.TestCase):
 
 class TheProbeTestsTheStoredKey(unittest.TestCase):
     def test_the_key_of_the_host_is_not_judged_in_its_place(self):
-        class DescobertaFalsa:
+        class FakeDiscovery:
             def get_credential_for_provider(self, provider):
                 return {"apiKey": "gsk_nova", "source_path": "host"}
 
-        vistas = []
+        seen_views = []
 
-        def espiao(provider, api_key, **kwargs):
-            vistas.append(api_key)
+        def spy(provider, api_key, **kwargs):
+            seen_views.append(api_key)
             return CheckResult(state=STATE_VALID, detail="ok", checked_at="2026-01-01T00:00:00Z")
 
-        provider = ApiKeyProvider(discovery=DescobertaFalsa(), validate_credentials=True)
-        with unittest.mock.patch("nine_rtksync.providers.api_keys.check_api_key", side_effect=espiao):
-            provider.check_and_refresh(conexao("groq", apiKey="gsk_revogada"))
+        provider = ApiKeyProvider(discovery=FakeDiscovery(), validate_credentials=True)
+        with unittest.mock.patch("nine_rtksync.providers.api_keys.check_api_key", side_effect=spy):
+            provider.check_and_refresh(connection("groq", apiKey="gsk_revogada"))
 
-        self.assertEqual(vistas, ["gsk_revogada"],
+        self.assertEqual(seen_views, ["gsk_revogada"],
                          "the verdict written on the row is about the key the gateway uses")
 
 
-class TestCatalogoVazioNaoEQueda(unittest.TestCase):
+class TestEmptyCatalogIsNotAnOutage(unittest.TestCase):
     def test_an_instance_answering_with_no_model_is_still_up(self):
         provider = LocalProvider()
-        conn = conexao("openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1")
+        conn = connection("openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1")
         # Erro vazio = respondeu; lista vazia = nenhum modelo baixado ainda.
         with unittest.mock.patch.object(LocalProvider, "discover_models", return_value=([], "")):
             _, data, msgs = provider.check_and_refresh(conn)
@@ -129,87 +129,87 @@ class TestCatalogoVazioNaoEQueda(unittest.TestCase):
 
     def test_an_instance_that_does_not_answer_is_marked_unreachable(self):
         provider = LocalProvider()
-        conn = conexao("openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1")
+        conn = connection("openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1")
         with unittest.mock.patch.object(LocalProvider, "discover_models", return_value=([], "Connection refused")):
             _, data, _ = provider.check_and_refresh(conn)
         self.assertEqual(data["credentialState"], "unreachable")
 
 
-class TestChaveDaInstanciaLocalComQuebraDeLinha(unittest.TestCase):
+class TestLocalInstanceKeyWithLineBreak(unittest.TestCase):
     def test_it_is_not_sent_and_the_error_does_not_quote_it(self):
         """O cliente HTTP recusa o cabeçalho e cita o valor inteiro: isso ia para o log e para a tela."""
-        chave = "sk-SEGREDO-DA-INSTANCIA\n"
+        key = "sk-SEGREDO-DA-INSTANCIA\n"
         with unittest.mock.patch(
             "nine_rtksync.providers.local.urllib.request.urlopen",
             side_effect=AssertionError("nada pode sair com esta chave"),
-        ) as abrir:
-            modelos, erro = LocalProvider().discover_models("http://127.0.0.1:11434/v1", chave)
-        self.assertEqual(modelos, [])
-        self.assertIn("line break", erro)
-        self.assertNotIn("SEGREDO", erro)
-        abrir.assert_not_called()
+        ) as open_url:
+            models, error = LocalProvider().discover_models("http://127.0.0.1:11434/v1", key)
+        self.assertEqual(models, [])
+        self.assertIn("line break", error)
+        self.assertNotIn("SEGREDO", error)
+        open_url.assert_not_called()
 
     def test_the_status_written_back_does_not_carry_it(self):
-        conn = conexao(
+        conn = connection(
             "openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1", apiKey="sk-SEGREDO-DA-INSTANCIA\r\n"
         )
         with unittest.mock.patch(
             "nine_rtksync.providers.local.urllib.request.urlopen",
             side_effect=AssertionError("nada pode sair com esta chave"),
         ):
-            _, dados, mensagens = LocalProvider().check_and_refresh(conn)
-        gravado = json.dumps({k: v for k, v in dados.items() if k != "apiKey"}) + json.dumps(mensagens)
-        self.assertNotIn("SEGREDO", gravado)
-        self.assertEqual(dados["credentialState"], "unreachable")
+            _, data, messages = LocalProvider().check_and_refresh(conn)
+        stored = json.dumps({k: v for k, v in data.items() if k != "apiKey"}) + json.dumps(messages)
+        self.assertNotIn("SEGREDO", stored)
+        self.assertEqual(data["credentialState"], "unreachable")
 
 
-class TestRespostaDaInstanciaLocalQueNaoEHttp(unittest.TestCase):
+class TestLocalInstanceNonHttpResponse(unittest.TestCase):
     """Outro serviço na porta, ou resposta cortada: a instância não respondeu, e o ciclo não ganha um erro."""
 
-    ERROS = (http.client.BadStatusLine("SSH-2.0-OpenSSH\x1b[31m"), http.client.IncompleteRead(b"{", 10))
+    ERRORS = (http.client.BadStatusLine("SSH-2.0-OpenSSH\x1b[31m"), http.client.IncompleteRead(b"{", 10))
 
     def test_it_is_reported_by_kind_without_the_text_the_other_side_sent(self):
-        for erro in self.ERROS:
-            with self.subTest(erro=type(erro).__name__):
+        for error in self.ERRORS:
+            with self.subTest(error=type(error).__name__):
                 with unittest.mock.patch(
-                    "nine_rtksync.providers.local.urllib.request.urlopen", side_effect=erro
-                ) as abrir:
-                    modelos, mensagem = LocalProvider().discover_models("http://127.0.0.1:11434/v1", "sk-FAKE")
-                self.assertEqual(modelos, [])
-                self.assertEqual(mensagem, f"the answer is not HTTP ({type(erro).__name__})")
+                    "nine_rtksync.providers.local.urllib.request.urlopen", side_effect=error
+                ) as open_url:
+                    models, message = LocalProvider().discover_models("http://127.0.0.1:11434/v1", "sk-FAKE")
+                self.assertEqual(models, [])
+                self.assertEqual(message, f"the answer is not HTTP ({type(error).__name__})")
                 # Uma resposta cortada num caminho não diz nada sobre os outros.
-                self.assertEqual(abrir.call_count, 3)
+                self.assertEqual(open_url.call_count, 3)
 
     def test_the_connection_is_marked_unreachable(self):
-        conn = conexao("openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1", apiKey="sk-FAKE")
+        conn = connection("openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1", apiKey="sk-FAKE")
         with unittest.mock.patch(
-            "nine_rtksync.providers.local.urllib.request.urlopen", side_effect=self.ERROS[0]
+            "nine_rtksync.providers.local.urllib.request.urlopen", side_effect=self.ERRORS[0]
         ):
-            _, dados, mensagens = LocalProvider().check_and_refresh(conn)
-        self.assertEqual(dados["credentialState"], "unreachable")
-        self.assertNotIn("SSH-2.0", json.dumps(dados) + json.dumps(mensagens))
+            _, data, messages = LocalProvider().check_and_refresh(conn)
+        self.assertEqual(data["credentialState"], "unreachable")
+        self.assertNotIn("SSH-2.0", json.dumps(data) + json.dumps(messages))
 
 
-class TestPedidoAInstanciaLocalQueNaoPodeSerMontado(unittest.TestCase):
+class TestUnbuildableLocalRequest(unittest.TestCase):
     """O erro levantado antes da rede cita o endereço ou um caractere da chave: fica só o tipo."""
 
     def test_a_key_that_does_not_fit_a_header(self):
         # Sem simulação: o cliente HTTP recusa o cabeçalho antes de abrir a conexão.
-        for chave in ("sk-SEGREDO-\u2026-fim", "sk-SEGREDO-\u043a\u043b\u044e\u0447"):
-            with self.subTest(chave=ascii(chave)):
-                modelos, mensagem = LocalProvider().discover_models("http://127.0.0.1:9/v1", chave)
-                self.assertEqual(modelos, [])
-                self.assertEqual(mensagem, "the request could not be built (UnicodeEncodeError)")
+        for key in ("sk-SEGREDO-\u2026-fim", "sk-SEGREDO-\u043a\u043b\u044e\u0447"):
+            with self.subTest(key=ascii(key)):
+                models, message = LocalProvider().discover_models("http://127.0.0.1:9/v1", key)
+                self.assertEqual(models, [])
+                self.assertEqual(message, "the request could not be built (UnicodeEncodeError)")
 
     def test_an_address_the_client_refuses(self):
-        for endereco, tipo in (("localhost/v1", "ValueError"), ("http://127.0.0.1:9/v 1", "InvalidURL")):
-            with self.subTest(endereco=endereco):
-                modelos, mensagem = LocalProvider().discover_models(endereco, "sk-FAKE")
-                self.assertEqual(modelos, [])
-                self.assertEqual(mensagem, f"the request could not be built ({tipo})")
+        for address, kind in (("localhost/v1", "ValueError"), ("http://127.0.0.1:9/v 1", "InvalidURL")):
+            with self.subTest(address=address):
+                models, message = LocalProvider().discover_models(address, "sk-FAKE")
+                self.assertEqual(models, [])
+                self.assertEqual(message, f"the request could not be built ({kind})")
 
 
-class TestErroDoProvedorNaoValidaCredencial(unittest.TestCase):
+class TestProviderErrorDoesNotValidate(unittest.TestCase):
     def test_5xx_is_unreachable_not_valid(self):
         for status in (500, 502, 503, 504):
             with self.subTest(status=status):
@@ -219,38 +219,38 @@ class TestErroDoProvedorNaoValidaCredencial(unittest.TestCase):
         self.assertEqual(_classify(200), STATE_VALID)
 
 
-class TestEnderecoDeclaradoVenceONome(unittest.TestCase):
+class TestDeclaredAddressBeatsName(unittest.TestCase):
     """Chave de cliente não pode sair para o endereço público do fornecedor."""
 
-    def urls_sondadas(self, provider, api_key, base_url):
-        vistas = []
+    def probed_urls(self, provider, api_key, base_url):
+        seen_views = []
 
-        def espiao(request, timeout, opener=None, spec_invalid=()):
-            vistas.append(request.full_url)
+        def spy(request, timeout, opener=None, spec_invalid=()):
+            seen_views.append(request.full_url)
             return CheckResult(state=STATE_VALID, detail="ok", checked_at="2026-01-01T00:00:00Z")
 
-        with unittest.mock.patch("nine_rtksync.credential_check._execute", side_effect=espiao):
+        with unittest.mock.patch("nine_rtksync.credential_check._execute", side_effect=spy):
             check_api_key(provider, api_key, base_url=base_url)
-        return vistas
+        return seen_views
 
     def test_an_azure_openai_key_never_reaches_api_openai_com(self):
-        urls = self.urls_sondadas("azure-openai", "k", "https://minha-org.openai.azure.com/v1")
+        urls = self.probed_urls("azure-openai", "k", "https://minha-org.openai.azure.com/v1")
         self.assertEqual(len(urls), 1)
         self.assertNotIn("api.openai.com", urls[0])
         self.assertIn("minha-org.openai.azure.com", urls[0])
 
     def test_a_proxied_anthropic_key_never_reaches_api_anthropic_com(self):
-        urls = self.urls_sondadas("anthropic", "k", "https://proxy.interno.example/v1")
+        urls = self.probed_urls("anthropic", "k", "https://proxy.interno.example/v1")
         self.assertNotIn("api.anthropic.com", urls[0])
         self.assertIn("proxy.interno.example", urls[0])
 
     def test_the_vendor_endpoint_is_still_used_when_no_address_is_declared(self):
-        urls = self.urls_sondadas("anthropic", "k", None)
+        urls = self.probed_urls("anthropic", "k", None)
         self.assertIn("api.anthropic.com", urls[0])
 
     def test_a_base_url_on_the_vendor_host_keeps_the_specific_probe(self):
         # Mesmo host: continua valendo a sonda especifica do fornecedor.
-        urls = self.urls_sondadas("openrouter", "k", "https://openrouter.ai/api/v1")
+        urls = self.probed_urls("openrouter", "k", "https://openrouter.ai/api/v1")
         self.assertIn("openrouter.ai", urls[0])
 
 
@@ -258,7 +258,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestAutenticacaoDoFornecedorSobrevive(unittest.TestCase):
+class TestVendorAuthSurvives(unittest.TestCase):
     """Trocar o endereço não pode trocar o jeito de autenticar.
 
     A Anthropic espera `x-api-key` e o Gemini `x-goog-api-key`. Quando a conexão
@@ -267,36 +267,36 @@ class TestAutenticacaoDoFornecedorSobrevive(unittest.TestCase):
     perfeitamente válida.
     """
 
-    def cabecalhos_da_sonda(self, provider, base_url):
-        vistos = {}
+    def probe_headers(self, provider, base_url):
+        seen = {}
 
-        def espiao(request, timeout, opener=None, spec_invalid=()):
-            vistos.update({k.lower(): v for k, v in request.header_items()})
-            vistos["__url__"] = request.full_url
+        def spy(request, timeout, opener=None, spec_invalid=()):
+            seen.update({k.lower(): v for k, v in request.header_items()})
+            seen["__url__"] = request.full_url
             return CheckResult(state=STATE_VALID, detail="ok", checked_at="2026-01-01T00:00:00Z")
 
-        with unittest.mock.patch("nine_rtksync.credential_check._execute", side_effect=espiao):
+        with unittest.mock.patch("nine_rtksync.credential_check._execute", side_effect=spy):
             check_api_key(provider, "a-chave", base_url=base_url)
-        return vistos
+        return seen
 
     def test_a_proxied_anthropic_keeps_its_x_api_key_header(self):
-        vistos = self.cabecalhos_da_sonda("anthropic", "https://proxy.interno.example/v1")
-        self.assertIn("proxy.interno.example", vistos["__url__"])
-        self.assertEqual(vistos.get("x-api-key"), "a-chave")
-        self.assertNotIn("authorization", vistos)
+        seen = self.probe_headers("anthropic", "https://proxy.interno.example/v1")
+        self.assertIn("proxy.interno.example", seen["__url__"])
+        self.assertEqual(seen.get("x-api-key"), "a-chave")
+        self.assertNotIn("authorization", seen)
 
     def test_a_proxied_gemini_keeps_its_google_header_and_its_400_rule(self):
-        vistos = self.cabecalhos_da_sonda("gemini", "https://proxy.interno.example/v1")
-        self.assertEqual(vistos.get("x-goog-api-key"), "a-chave")
+        seen = self.probe_headers("gemini", "https://proxy.interno.example/v1")
+        self.assertEqual(seen.get("x-goog-api-key"), "a-chave")
 
     def test_a_provider_that_uses_bearer_still_uses_bearer(self):
-        vistos = self.cabecalhos_da_sonda("groq", "https://proxy.interno.example/v1")
-        self.assertEqual(vistos.get("authorization"), "Bearer a-chave")
+        seen = self.probe_headers("groq", "https://proxy.interno.example/v1")
+        self.assertEqual(seen.get("authorization"), "Bearer a-chave")
 
 
-class TestCatalogoQueEsvaziou(unittest.TestCase):
+class TestCatalogThatEmptied(unittest.TestCase):
     def test_an_instance_that_lost_every_model_stops_showing_them(self):
-        conn = conexao(
+        conn = connection(
             "openai-compatible-local",
             baseUrl="http://127.0.0.1:11434/v1",
             discoveredModels=["llama3.2:3b"],

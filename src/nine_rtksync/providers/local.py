@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..credential_check import STATE_UNREACHABLE
-from ..gateway import credencial_protegida
-from ..identidade import NOME_DO_PRODUTO
+from ..gateway import credential_is_protected
+from ..identity import PRODUCT_NAME
 from ..models import ConnectionRecord
 from .base import BaseProvider
 
@@ -56,7 +56,7 @@ class LocalProvider(BaseProvider):
         for path in MODEL_CATALOG_PATHS:
             target = f"{origin}{path}" if path.startswith("/api") else f"{root}{path}"
             try:
-                req = urllib.request.Request(target, headers={"User-Agent": f"{NOME_DO_PRODUTO}-LocalProbe/1.0"})
+                req = urllib.request.Request(target, headers={"User-Agent": f"{PRODUCT_NAME}-LocalProbe/1.0"})
                 if api_key:
                     # Unredirected: urllib repeats every other header at the
                     # target of a 3xx, and the key is for this address only.
@@ -128,7 +128,7 @@ class LocalProvider(BaseProvider):
 
         # Discover the models the local instance serves, so the panel can show them.
         # An envelope is never a bearer: a keyless connection is probed without one.
-        api_key = "" if credencial_protegida(conn.api_key) else conn.api_key or ""
+        api_key = "" if credential_is_protected(conn.api_key) else conn.api_key or ""
         models, probe_error = self.discover_models(conn.base_url or "", api_key)
         now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -148,17 +148,17 @@ class LocalProvider(BaseProvider):
             else:
                 messages.append("Local instance answered with an empty model catalog")
 
-            marcada = (data.get("testStatus") == "unreachable"
+            marked = (data.get("testStatus") == "unreachable"
                        or data.get("credentialState") == STATE_UNREACHABLE)
             # An error of a request the gateway made carries errorCode and is its
             # own. Without one, the text left is a connection error just disproved.
             stale = bool(data.get("lastError")) and not data.get("errorCode")
-            if marcada or stale or data.get("testStatus") != "active":
-                if marcada:
+            if marked or stale or data.get("testStatus") != "active":
+                if marked:
                     data.pop("credentialState", None)
-                if marcada or stale:
-                    for chave in ("lastError", "lastErrorAt"):
-                        data.pop(chave, None)
+                if marked or stale:
+                    for key in ("lastError", "lastErrorAt"):
+                        data.pop(key, None)
                 data["testStatus"] = "active"
                 data["lastTested"] = now_iso
                 modified = True

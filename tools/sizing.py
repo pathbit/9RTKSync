@@ -16,7 +16,7 @@ import math
 
 # --- medido: perfil de UMA sessao ativa de agente (recorte de 2026-09-13T02:00Z) ---
 PROFILES = {
-    "mediana": {"rate_per_hour": 206, "billable_input": 3914, "output": 723, "total_input": 88442},
+    "median": {"rate_per_hour": 206, "billable_input": 3914, "output": 723, "total_input": 88442},
     "p90": {"rate_per_hour": 342, "billable_input": 7668, "output": 1351, "total_input": 205437},
 }
 
@@ -88,6 +88,6 @@ for label, profile in PROFILES.items():
 
 print("\n\n### folga da rajada contra UMA licenca de API no tier Start (1000 rpm)")
 for size in TEAM_SIZES:
-    _, rpm, _, _ = burst_demand(size, 0.6, PROFILES["mediana"])
+    _, rpm, _, _ = burst_demand(size, 0.6, PROFILES["median"])
     print(f"{size:>2} devs, c=0.6 -> pico exigido {rpm:6.0f} rpm; "
           f"Start cobre {math.floor(1000 / rpm)}x a demanda")

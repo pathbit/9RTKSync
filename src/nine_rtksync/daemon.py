@@ -10,17 +10,18 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .combos import sync_combos
 from .config import Settings
+from . import legacy
 from .cron import CronScheduler
-from .identidade import NOME_DO_PRODUTO
+from .identity import PRODUCT_NAME
 from .gateway import (
     CREDENTIAL_FIELDS,
-    banco_em_json,
-    banco_sem_permissao,
-    banco_utilizavel,
-    credencial_protegida,
+    find_json_state,
+    db_permission_error,
+    db_is_usable,
+    credential_is_protected,
     empty_envelope,
     get_all_connections,
-    linha_no_cofre,
+    row_in_vault,
     update_connection_data,
 )
 from .discovery import HostDiscoveryEngine
@@ -34,8 +35,8 @@ from .web import start_web_server
 # Prefixes that describe a failure. Emitting everything at INFO meant that
 # LOG_LEVEL=WARNING hid exactly the events the persistent log exists for:
 # raising the level to cut noise silently dropped every failure.
-ERROR_PREFIXES = {"FAILURE", "ERROR", "FALHA", "ERRO"}
-WARNING_PREFIXES = {"WARNING", "WARN", "AVISO"}
+ERROR_PREFIXES = {"FAILURE", "ERROR", *legacy.ERROR_TAGS}
+WARNING_PREFIXES = {"WARNING", "WARN", *legacy.WARNING_TAGS}
 
 # The whole payload of a connection is rewritten from the snapshot read at the
 # start of the cycle. When the gateway changed the row in the meantime (a token
@@ -100,7 +101,7 @@ class SyncEngine:
             host_home=settings.host_home,
             extra_paths=settings.credential_paths,
         )
-        if self.discovery.sem_host:
+        if self.discovery.no_host:
             log_msg("WARNING", f"HOST_HOME points to {self.discovery.host_home}, which does not exist "
                                "or cannot be entered: no host credential will be discovered")
         self.providers: List[BaseProvider] = [
@@ -131,7 +132,7 @@ class SyncEngine:
         write raised, SQLite is the one that said so. None when access was not
         the problem.
         """
-        reason = banco_sem_permissao(self.settings.db_path, error)
+        reason = db_permission_error(self.settings.db_path, error)
         if not reason:
             return None
         log_msg("ERROR", reason)
@@ -165,10 +166,10 @@ class SyncEngine:
         if not os.path.exists(self.settings.db_path):
             # A gateway that keeps its state in a JSON file never creates the
             # database: the wait below would never end.
-            em_json = banco_em_json(self.settings.db_path)
-            if em_json:
-                log_msg("ERROR", em_json)
-                return {"success": False, "error": em_json}
+            json_state = find_json_state(self.settings.db_path)
+            if json_state:
+                log_msg("ERROR", json_state)
+                return {"success": False, "error": json_state}
 
             # O gateway cria o banco ao ser usado pela primeira vez. Ate la,
             # o arquivo nao existir e o estado NORMAL de uma stack recem
@@ -184,7 +185,7 @@ class SyncEngine:
         # A file that is there but is not a database of this gateway (another
         # project's store, a corrupt file, no connections table) is refused
         # before anything is read from it or written to it.
-        usable, reason = banco_utilizavel(self.settings.db_path)
+        usable, reason = db_is_usable(self.settings.db_path)
         if not usable:
             log_msg("ERROR", reason)
             return {"success": False, "error": reason}
@@ -281,11 +282,11 @@ class SyncEngine:
                 # any other row.
                 protected = [
                     conn.data.get(name) for name in CREDENTIAL_FIELDS
-                    if credencial_protegida(conn.data.get(name))
+                    if credential_is_protected(conn.data.get(name))
                 ]
                 # A local instance with no key has nothing to protect: it is still probed.
                 keyless_local = conn.is_local and all(empty_envelope(value) for value in protected)
-                if linha_no_cofre(self.settings.db_path, conn.id) or (protected and not keyless_local):
+                if row_in_vault(self.settings.db_path, conn.id) or (protected and not keyless_local):
                     encrypted += 1
                     conn_detail["actions"].append(ENCRYPTED_BY_GATEWAY)
                     summary["details"].append(conn_detail)
@@ -376,7 +377,7 @@ class SyncEngine:
         return summary
 
 
-def run_daemon(settings: Settings, pendente: Optional[Callable[[], bool]] = None):
+def run_daemon(settings: Settings, pending_request: Optional[Callable[[], bool]] = None):
     """Run the continuous daemon loop with signal handling and optional web server.
 
     `pendente` is called once a second until it returns True: what has to wait for
@@ -387,7 +388,7 @@ def run_daemon(settings: Settings, pendente: Optional[Callable[[], bool]] = None
 
     def handle_signal(sig, frame):
         nonlocal running
-        print(f"\n[!] Signal {sig} received. Shutting down {NOME_DO_PRODUTO} gracefully...", flush=True)
+        print(f"\n[!] Signal {sig} received. Shutting down {PRODUCT_NAME} gracefully...", flush=True)
         running = False
 
     signal.signal(signal.SIGINT, handle_signal)
@@ -415,7 +416,7 @@ def run_daemon(settings: Settings, pendente: Optional[Callable[[], bool]] = None
     cron_scheduler = CronScheduler(
         sync_callback=engine.sync_all,
         interval_seconds=settings.cron_interval,
-        name=f"{NOME_DO_PRODUTO}-CronScheduler",
+        name=f"{PRODUCT_NAME}-CronScheduler",
     )
 
     # Start embedded web server if enabled
@@ -441,10 +442,10 @@ def run_daemon(settings: Settings, pendente: Optional[Callable[[], bool]] = None
         print("[*] Automatic scheduler disabled (CRON_ENABLED=0); use manual trigger.", flush=True)
 
     while running:
-        if pendente and pendente():
-            pendente = None
+        if pending_request and pending_request():
+            pending_request = None
         time.sleep(1)
 
     cron_scheduler.stop()
-    print(f"[*] {NOME_DO_PRODUTO} terminated cleanly.", flush=True)
+    print(f"[*] {PRODUCT_NAME} terminated cleanly.", flush=True)
 
