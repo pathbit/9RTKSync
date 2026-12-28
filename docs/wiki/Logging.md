@@ -69,6 +69,9 @@ Tags: `CRON`, `STATUS`, `HEAL` (self-healing), `DISCOVERY`, `AUTH`, `LOGIN`, `SS
 `LOG`, `SUCCESS` and `FAILURE`. The level follows the tag: a `FAILURE` line is written at `ERROR`.
 A line whose tag would only repeat its level (`INFO`, `WARNING`, `ERROR`) has no tag.
 
+A failed sign-in writes two `[LOGIN]` lines, in English and in the Portuguese words of 1.1.0, so
+that filters written for 1.1.0 keep matching.
+
 ---
 
 ## Failure behaviour

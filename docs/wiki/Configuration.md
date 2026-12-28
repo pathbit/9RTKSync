@@ -32,7 +32,7 @@ is not a number stops the start with exit code `2` and a message naming the vari
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `ROUTER_URL` | `http://127.0.0.1:20128` | Base URL of the 9Router gateway, used by `/healthz` and by the **Test connection** button. |
-| `ROUTER_API_KEY` | *(empty)* | A key of the gateway, in clear, sent as the bearer when the dashboard reads the model catalogue (`/v1/models`). Set, it is used instead of the key read from the gateway database, and it is never logged or drawn. Needed when the gateway stores its keys only as a hash or a mask: see [Gateway Variants](Gateway-Variants.md). |
+| `ROUTER_API_KEY` | *(empty)* | A key of the gateway, in clear, sent as the bearer when the dashboard reads the model catalog (`/v1/models`). Set, it is used instead of the key read from the gateway database, and it is never logged or drawn. Needed when the gateway stores its keys only as a hash or a mask: see [Gateway Variants](Gateway-Variants.md). |
 
 ---
 

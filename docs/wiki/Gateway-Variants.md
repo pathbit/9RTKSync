@@ -19,7 +19,7 @@ with only the gateway `image` changed.
 | `mhiqrambg/9router-mibp-version` | JavaScript fork | `mhiqrambhrng/9router-mibp-version:2.0.0` | Works as documented | Nothing |
 | `Vanszs/VansRouter` | JavaScript fork | `ghcr.io/vanszs/vansrouter:latest` (0.93.1) | Works as documented | Nothing. Its `/v1/models` does not list combos |
 | `techysy/10router` | JavaScript fork that encrypts credentials at rest (`enc:v1:`) | `ghcr.io/techysy/10router:latest` (1.8.8) | Works as documented; encrypted credentials are [only monitored](#limits-that-no-setting-changes) | Nothing |
-| `vibecoder11200/9router` | JavaScript fork that keeps only a mask and a hash of its own keys | `vibecoder11200/9router:0.6.99` | Works as documented | `ROUTER_API_KEY`, for the [model catalogue](#the-model-catalogue-and-router_api_key) |
+| `vibecoder11200/9router` | JavaScript fork that keeps only a mask and a hash of its own keys | `vibecoder11200/9router:0.6.99` | Works as documented | `ROUTER_API_KEY`, for the [model catalog](#the-model-catalog-and-router_api_key) |
 | `giienew/9router-pro` | JavaScript fork: every credential encrypted, keys stored as a `sha256:` hash | npm `9router-pro` 0.5.109-pro.41 in an image built locally (none is published) | Works with configuration; credentials are only monitored | See [What to set](#what-to-set) |
 | `yanstd888/9routerx` (9RouterX) | Go rewrite | `ghcr.io/yanstd888/9routerx:1.13.0` | Works with configuration | See [What to set](#what-to-set) |
 | `luqman-v1/9router-go` | Go rewrite | `luqmenul/9router-go:1.9.20` | Works with configuration | See [What to set](#what-to-set) |
@@ -128,14 +128,14 @@ ROUTER_API_KEY=<a key of the gateway, in clear>
 - Without `PORT=20128` the gateway listens on 20127; set `ROUTER_URL` to that port instead if you
   prefer.
 
-## The model catalogue and `ROUTER_API_KEY`
+## The model catalog and `ROUTER_API_KEY`
 
 The gateway hands `/v1/models` only to a key it issued. By default the synchronizer sends the
 oldest active key of `apiKeys.key` that can be sent: a hash (`argon2id:`, `sha256:`), a mask, a
 value encrypted at rest and a key whose `expiresAt` has passed are skipped. vibecoder11200/9router,
 9router-pro and the keys created in the 9RouterX dashboard leave nothing that can be sent, and the
 **Registered models** card says `The gateway issues no active key, and it only hands the model
-catalogue to a key it issued itself.` Set `ROUTER_API_KEY` to a key of the gateway in clear: it is
+catalog to a key it issued itself.` Set `ROUTER_API_KEY` to a key of the gateway in clear: it is
 sent instead, the column is not read, and the value is never logged or drawn. Only that card
 depends on it; synchronization, combos and `/healthz` do not.
 

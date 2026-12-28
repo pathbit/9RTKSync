@@ -225,7 +225,7 @@ revocation per person — neither of which the gateway's own login gives you.
 curl -si https://<your-address>/v1/models     | head -1     # expect 401
 curl -si https://<your-address>/api/settings  | head -1     # expect 401
 
-# The synchronizer panel should not be exposed at all
+# The synchronizer dashboard should not be exposed at all
 curl -si https://<your-address>:9091/       | head -1     # expect connection refused
 ```
 

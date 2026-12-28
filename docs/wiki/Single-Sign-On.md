@@ -64,14 +64,14 @@ Tailscale. See [Remote Access](Remote-Access.md).
 
 1. **In the Google Cloud console**, create an OAuth client of type *Web
    application*.
-2. Add the **authorised redirect URI**. The dashboard shows the exact string to copy
+2. Add the **authorized redirect URI**. The dashboard shows the exact string to copy
    under the Settings button once you fill in the public address; it is your
    public address followed by `/sso/oidc/callback`. One character of difference
    and Google refuses the exchange.
 3. Copy the client ID and the client secret.
 4. **In the dashboard**, sign in locally and open **Settings** in the header bar.
 5. Fill in, on the OIDC tab:
-   - *Identity provider*: OIDC
+   - *Enable OpenID Connect (OIDC)*: on
    - *Public dashboard address*: your fixed address, scheme and host only
    - *Issuer*: `https://accounts.google.com`
    - *Client ID* and *Client secret*

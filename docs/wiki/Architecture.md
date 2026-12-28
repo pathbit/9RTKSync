@@ -31,7 +31,7 @@ state the gateway keeps about its own connections.
 | `cli.py` | Argument parsing, bootstrap of logging and the recovery credential, entry points. |
 | `daemon.py` | `SyncEngine.sync_all()` — one full pass over every connection. |
 | `cron.py` | Background scheduler; keeps per-cycle history with the actions each produced. |
-| `gateway.py` | Everything that knows what THIS gateway stores and where: SQLite reads and writes against `providerConnections` and `combos`, the HTTP model catalogue, and the `load_dashboard_data()` seam. |
+| `gateway.py` | Everything that knows what THIS gateway stores and where: SQLite reads and writes against `providerConnections` and `combos`, the HTTP model catalog, and the `load_dashboard_data()` seam. |
 | `identity.py` | The only file that may differ from the sibling dashboards: name, gateway, palette, icon, ports, cookie names. |
 | `models.py` | `ConnectionRecord` and its derived properties (`is_oauth`, `is_local`, `remaining_seconds`, `health_status`). |
 | `normalizer.py` | Credential-format self-healing and stale-lock removal. |

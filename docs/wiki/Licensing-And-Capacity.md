@@ -162,7 +162,7 @@ Three caveats that have to travel with those numbers:
    object with a positive token count, a parsable timestamp, inside the cutoff) —
    counting lines instead of ids inflates the count by **2.37×**: 17,382 lines
    collapse to 7,332 turns. That factor is printed by the script itself, on the
-   `inflacao` line, so it is not a claim you have to take on faith. Any
+   `inflation` line, so it is not a claim you have to take on faith. Any
    consumption figure derived from Claude Code history without that dedup is
    wrong by roughly a factor of two.
 2. **`R_h ≈ 206 req/h` is an agent session**, roughly one request every 17 s —
@@ -181,7 +181,7 @@ Three caveats that have to travel with those numbers:
 
 `W_h = 5 h`, in **total** tokens, from the measured profile above.
 
-`c = 0.6` and slack `F = 0.30` are **arbitrated, not measured** — there is no
+`c = 0.6` and slack `F = 0.30` are **chosen, not measured** — there is no
 measurement of concurrency anywhere on this page, and `c` is still marked
 `[TO MEASURE]` in the table of symbols. They are defaults picked inside
 `tools/sizing.py` so the formula has something to resolve; the script is the

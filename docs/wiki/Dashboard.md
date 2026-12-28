@@ -19,18 +19,18 @@ Reachable at **http://localhost:9091** (internal port 9090), behind the sign-in 
 | Scheduler card | State, next run, tokens renewed, last result, **Logs**. |
 | Connections table | Provider, name, type, health, remaining validity, last renewal, and a **details** button that opens the per-connection modal. |
 | Virtual keys | The keys the gateway itself issued (`apiKeys`), with the issue date and whether the gateway still accepts them. The key material is never read and never drawn. |
-| Registered models | The catalogue the gateway publishes on `/v1/models`, minus the combos. Status, remaining validity and last renewal are **inherited** from the connection that serves each model — a model has no health of its own. |
+| Registered models | The catalog the gateway publishes on `/v1/models`, minus the combos. Status, remaining validity and last renewal are **inherited** from the connection that serves each model — a model has no health of its own. |
 | Resilience combos | Registered combos and their model cascade. |
 
 The six cards below the metrics are the same, in the same order, in all three RTKSync
 dashboards. When this gateway has no data for one of them, the card stays and says why.
 
-The model catalogue is the one card that comes from HTTP rather than from SQLite:
+The model catalog is the one card that comes from HTTP rather than from SQLite:
 9Router assembles `/v1/models` at request time, from its static provider registry
 plus the live connections, so there is no table to read. The read is authenticated
 with a key the gateway itself issued; with no active key, the card says so instead
-of claiming an empty catalogue. A gateway that stores only a hash of its keys needs
-`ROUTER_API_KEY`: see [Gateway Variants](Gateway-Variants.md#the-model-catalogue-and-router_api_key).
+of claiming an empty catalog. A gateway that stores only a hash of its keys needs
+`ROUTER_API_KEY`: see [Gateway Variants](Gateway-Variants.md#the-model-catalog-and-router_api_key).
 
 ---
 
@@ -91,10 +91,11 @@ The in-memory history keeps the last cycles; the durable record is the file log
 
 ## Language
 
-The default is **Português**; **English** and **Español** are in the flag menu. The choice is
-saved in `ui_prefs.sqlite`, a database of the synchronizer's own, never in the gateway's
+New installations start in **English**; **Português** and **Español** are in the flag menu. An
+installation upgraded from 1.1.0 where nobody had chosen a language stays in Portuguese. The choice
+is saved in `ui_prefs.sqlite`, a database of the synchronizer's own, never in the gateway's
 database; the browser keeps a copy in a cookie and in its own storage. A missing translation
-falls back to Portuguese, then to English.
+falls back to English.
 
 ---
 

@@ -140,10 +140,10 @@ or pin your own value with `DASHBOARD_RECOVERY_HASH`.
 
 ## The Registered models card says the gateway issues no active key
 
-**Cause:** the gateway hands its model catalogue only to a key it issued, and its database holds
+**Cause:** the gateway hands its model catalog only to a key it issued, and its database holds
 none that can be sent: no active key, or only a hash or a mask of each one.
 **Fix:** create a key in the gateway; when the gateway stores only the hash, set `ROUTER_API_KEY`
-to a key in clear. Which gateways need it: [Gateway Variants](Gateway-Variants.md#the-model-catalogue-and-router_api_key).
+to a key in clear. Which gateways need it: [Gateway Variants](Gateway-Variants.md#the-model-catalog-and-router_api_key).
 
 ---
 
