@@ -117,7 +117,7 @@ tamanho de time, já que `N` se cancela).
 
 Para preencher `C_window`: espere a janela zerar, trabalhe uma jornada típica,
 leia a fração `p` consumida na tela de uso do fornecedor e recorte o histórico
-exatamente naquele período. `D_medido` é a linha `TOTAL GERAL token total do
+exatamente naquele período. `D_medido` é a linha `GRAND TOTAL total tokens in
 periodo`:
 
 ```bash
@@ -296,7 +296,7 @@ silêncio para o endereço do host.
 
 ```bash
 python3 tools/measure_agent_usage.py     # o lado da demanda, na sua máquina
-python3 tools/sizing.py                  # as tabelas (ele imprime C_window como C_janela)
+python3 tools/sizing.py                  # as tabelas (C_janela aparece como C_window)
 9rtksync --status                        # estado corrente de cada conta
 ```
 

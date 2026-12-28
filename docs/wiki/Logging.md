@@ -59,9 +59,9 @@ purpose.
 ## Format
 
 ```
-[2026-09-12 13:46:53] [INFO] [CRON] Ciclo disparado (scheduled_interval). Inspecionando conexoes de contas OAuth...
+[2026-09-12 13:46:53] [INFO] [CRON] Cycle triggered (scheduled_interval). Inspecting OAuth account connections...
 [2026-09-12 13:46:53] [INFO] [STATUS] [antigravity · Google Antigravity Pro] Token valid for another 24 min
-[2026-09-12 13:46:53] [INFO] [CRON] Ciclo concluido em 5ms: 7 contas avaliadas, 0 renovadas via OAuth.
+[2026-09-12 13:46:53] [INFO] [CRON] Cycle finished in 5ms: 7 accounts evaluated, 0 refreshed via OAuth.
 [2026-09-12 13:51:58] [WARNING] [AUTH] Recovery credential generated for user 'admin'. Read it with: ...
 ```
 
@@ -77,7 +77,7 @@ The file log is **best effort**. If the directory cannot be created or written, 
 starts and prints once to stderr:
 
 ```
-[LOG] Log em arquivo indisponivel em /app/logs: [Errno 13] Permission denied: '/app/logs/9rtksync.log'
+[LOG] Log file unavailable in /app/logs: [Errno 13] Permission denied: '/app/logs/9rtksync.log'
 ```
 
 A synchronizer that refuses to run because it cannot write a log file would be worse than one

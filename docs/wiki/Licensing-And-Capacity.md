@@ -129,28 +129,28 @@ reproduces bit for bit on that machine for as long as Claude Code keeps the
 session files of that period; on yours it will print your numbers, not these.]`
 
 ```
-recorte (--since)                           : nenhum (desde o inicio)
-recorte (--until)                           : 2026-09-13T02:00:00Z
-sessoes analisadas                         : 131
-linhas assistant com usage (antes do dedup) : 17382
-turnos unicos (dedup por message.id)        : 7332
-inflacao de contar linha em vez de id       : 2.37x
-T_in  entrada que conta p/ ITPM  mediana    : 3914
-T_in  entrada que conta p/ ITPM  p90        : 7668
-T_out saida                      mediana    : 723
-T_out saida                      p90        : 1351
-T_cache leitura de cache         mediana    : 83463
-T_tot entrada total (conta+cache) mediana   : 88442
-T_tot entrada total (conta+cache) p90       : 205437
-R_h   requisicoes por hora ativa mediana    : 206
-R_h   requisicoes por hora ativa p90        : 342
-fracao de leitura de cache no total         : 98.2%
-razao entrada total / entrada que conta     : 22.6x
-pico de sessoes simultaneas                 : 13
+window start (--since)                      : none (from the beginning)
+window end (--until)                        : 2026-09-13T02:00:00Z
+sessions analyzed                           : 131
+assistant lines with usage (before dedup)   : 17382
+unique turns (dedup by message.id)          : 7332
+inflation from counting lines, not ids      : 2.37x
+T_in  input counted for ITPM     median     : 3914
+T_in  input counted for ITPM     p90        : 7668
+T_out output                     median     : 723
+T_out output                     p90        : 1351
+T_cache cache read               median     : 83463
+T_tot total input (counted+cache) median    : 88442
+T_tot total input (counted+cache) p90       : 205437
+R_h   requests per active hour   median     : 206
+R_h   requests per active hour   p90        : 342
+cache read share of total                   : 98.2%
+total input / counted input ratio           : 22.6x
+peak concurrent sessions                    : 13
 
-TOTAL GERAL entrada total (conta+cache)     : 1967956629
-TOTAL GERAL saida                           : 5817008
-TOTAL GERAL token total do periodo          : 1973773637
+GRAND TOTAL total input (counted+cache)     : 1967956629
+GRAND TOTAL output                          : 5817008
+GRAND TOTAL total tokens in the period      : 1973773637
 ```
 
 Three caveats that have to travel with those numbers:
@@ -225,7 +225,7 @@ windows `[SOURCE: https://support.claude.com/en/articles/11049741-what-is-the-ma
 1. Wait for the window to reset and note the time.
 2. Work a typical shift inside the window.
 3. Read the fraction `p` consumed on the bar, and cut the history to exactly that
-   period. `D_measured` is the `TOTAL GERAL token total do periodo` line:
+   period. `D_measured` is the `GRAND TOTAL total tokens in the period` line:
 
    ```bash
    python3 tools/measure_agent_usage.py --since 2026-09-12T21:00:00Z --until 2026-09-13T02:00:00Z
@@ -455,7 +455,7 @@ error — the connection silently falls back to the host's address.
 
 ```bash
 python3 tools/measure_agent_usage.py     # the demand side, on your machine
-python3 tools/sizing.py                  # the tables (it prints C_window as C_janela)
+python3 tools/sizing.py                  # the tables
 9rtksync --status                        # current state of every account
 ```
 

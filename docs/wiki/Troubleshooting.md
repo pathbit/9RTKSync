@@ -153,7 +153,7 @@ The file log is best-effort — the synchronizer never refuses to start because 
 you will see:
 
 ```
-[LOG] Log em arquivo indisponivel em /app/logs: [Errno 13] Permission denied: '/app/logs/9rtksync.log'
+[LOG] Log file unavailable in /app/logs: [Errno 13] Permission denied: '/app/logs/9rtksync.log'
 ```
 
 Fix the volume permissions, or point `LOG_DIR` somewhere writable. Events keep going to stdout
