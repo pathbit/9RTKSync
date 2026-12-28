@@ -17,16 +17,44 @@
 - [Troubleshooting](Troubleshooting.md)
 - [Upstream Fixes](Upstream-Fixes.md)
 
----
-
-Edited in [`docs/wiki/`](https://github.com/pathbit/9RTKSync/tree/main/docs/wiki)
-
 ### Português (Brasil)
 
+- [Início](Home-pt-BR.md)
+- [Instalação](Installation-pt-BR.md)
 - [Implantação com Docker](Docker-Deployment-pt-BR.md)
+- [Configuração](Configuration-pt-BR.md)
 - [Variantes de gateway](Gateway-Variants-pt-BR.md)
+- [Painel](Dashboard-pt-BR.md)
+- [Autenticação](Authentication-pt-BR.md)
 - [Entrada federada (SSO)](Single-Sign-On-pt-BR.md)
+- [Logs](Logging-pt-BR.md)
+- [Arquitetura](Architecture-pt-BR.md)
 - [Várias sessões numa conta](Egress-And-Multi-Session-pt-BR.md)
 - [Licenciamento e capacidade](Licensing-And-Capacity-pt-BR.md)
 - [Acesso remoto](Remote-Access-pt-BR.md)
 - [Testar a saída de rede](Egress-Testing-pt-BR.md)
+- [Solução de problemas](Troubleshooting-pt-BR.md)
+- [Correções no upstream](Upstream-Fixes-pt-BR.md)
+
+### Español
+
+- [Inicio](Home-es.md)
+- [Instalación](Installation-es.md)
+- [Despliegue con Docker](Docker-Deployment-es.md)
+- [Configuración](Configuration-es.md)
+- [Variantes de gateway](Gateway-Variants-es.md)
+- [Panel](Dashboard-es.md)
+- [Autenticación](Authentication-es.md)
+- [Inicio de sesión federado (SSO)](Single-Sign-On-es.md)
+- [Logs](Logging-es.md)
+- [Arquitectura](Architecture-es.md)
+- [Varias sesiones en una cuenta](Egress-And-Multi-Session-es.md)
+- [Licencias y capacidad](Licensing-And-Capacity-es.md)
+- [Acceso remoto](Remote-Access-es.md)
+- [Probar la salida de red](Egress-Testing-es.md)
+- [Solución de problemas](Troubleshooting-es.md)
+- [Correcciones upstream](Upstream-Fixes-es.md)
+
+---
+
+Edited in [`docs/wiki/`](https://github.com/pathbit/9RTKSync/tree/main/docs/wiki)

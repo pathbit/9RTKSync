@@ -1,5 +1,7 @@
 # Configuration
 
+English | [Português (Brasil)](Configuration-pt-BR.md) | [Español](Configuration-es.md)
+
 Everything is set by environment variable; the dashboard is never required to configure the service.
 
 Values are read from the process environment first, then from a `.env` file in the working

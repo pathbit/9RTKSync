@@ -1,6 +1,6 @@
 # Multiple sessions on one account: where the traffic comes from
 
-English | [Português (Brasil)](Egress-And-Multi-Session-pt-BR.md)
+English | [Português (Brasil)](Egress-And-Multi-Session-pt-BR.md) | [Español](Egress-And-Multi-Session-es.md)
 
 Providers let one account hold several concurrent sessions. What causes trouble
 is not the number of sessions — it is **how they look from the outside**. When a

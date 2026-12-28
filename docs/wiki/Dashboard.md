@@ -1,5 +1,7 @@
 # Dashboard
 
+English | [Português (Brasil)](Dashboard-pt-BR.md) | [Español](Dashboard-es.md)
+
 The dashboard is **rendered on the server**. The HTML arrives with the data already embedded; the
 browser never queries the SQLite database, and the page works with JavaScript disabled. jQuery
 and Bootstrap only provide comfort — modals, the dropdown, and disabling a button once clicked.

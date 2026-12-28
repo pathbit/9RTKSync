@@ -1,6 +1,6 @@
 # 9RTKSync · 9Router Universal Token & Connection Synchronizer
 
-[English](README.md) | Português (Brasil)
+[English](README.md) | Português (Brasil) | [Español](README.es.md)
 
 [![CI](https://github.com/pathbit/9RTKSync/actions/workflows/ci.yml/badge.svg)](https://github.com/pathbit/9RTKSync/actions/workflows/ci.yml)
 [![Release and Docker Package](https://github.com/pathbit/9RTKSync/actions/workflows/release.yml/badge.svg)](https://github.com/pathbit/9RTKSync/actions/workflows/release.yml)
@@ -10,20 +10,21 @@
 
 O **9RTKSync** mantém funcionando as contas de um gateway [9Router](https://github.com/decolua/9router).
 Ele renova tokens OAuth antes do vencimento, reescreve datas de validade que o gateway não
-consegue ler, remove travas de limite já vencidas e mostra por que cada conta foi ou não renovada.
+consegue ler, remove travas de rate limit já vencidas e mostra por que cada conta foi ou não
+renovada.
 
 Projetos irmãos: [OmniRTKSync](https://github.com/pathbit/OmniRTKSync) para o OmniRoute e
 [LiteLlmRTKSync](https://github.com/pathbit/LiteLlmRTKSync) para o LiteLLM.
 
 ## Recursos
 
-- **Conserto de validade.** Um valor que o gateway não lê interrompe a renovação dele. O 9RTKSync
-  o reescreve em ISO 8601 e não toca em um valor que já traz fuso.
+- **Conserto de validade.** Um valor que o gateway não lê interrompe a renovação que ele faz. O
+  9RTKSync o reescreve em ISO 8601 e não toca em um valor que já traz fuso.
 - **Renovação OAuth.** Contas Google Antigravity e Gemini CLI são renovadas 15 minutos antes do
   vencimento (`REFRESH_MARGIN`). Contas Claude, GitHub Copilot, Codex, Kiro e Kimi são renovadas
-  quando a conexão traz o próprio `clientId`; uma conta sem endereço de token conhecido (Windsurf)
+  quando a conexão traz o próprio `clientId`; uma conta sem endpoint de token conhecido (Windsurf)
   só é monitorada. Chaves de API do host são comparadas, nunca gravadas.
-- **Travas de limite.** Travas `rateLimitedUntil` e `modelLock_*` vencidas são removidas e o
+- **Travas de rate limit.** Travas `rateLimitedUntil` e `modelLock_*` vencidas são removidas e o
   `backoffLevel` é zerado. Uma trava em curso não é mexida.
 - **Combos.** `arsenal-supreme`, `arsenal-fast`, `arsenal-offline`, `claudegravity-fallback` e
   `claudegravity-thinking`, além de `arsenal-supremo` e `arsenal-rapido` para clientes que ainda os
@@ -52,7 +53,7 @@ Usa um fork ou uma reescrita do 9Router? Veja [Variantes de gateway](docs/wiki/G
 
 Usuário `admin` (ou `DASHBOARD_USER`), senha `DASHBOARD_PASSWORD` do `.env`. Não existe senha de
 fábrica: com ela vazia, leia a credencial de recuperação e defina uma senha na tela
-([Authentication](docs/wiki/Authentication.md), em inglês):
+([Autenticação](docs/wiki/Authentication-pt-BR.md)):
 
 ```bash
 docker exec 9rtk-sync cat /app/data/db/.dashboard_recovery
@@ -72,8 +73,8 @@ acrescentar o sincronizador a um gateway que você já roda, copie o serviço `9
 
 ## Documentação
 
-Comece pela [página inicial da wiki](docs/wiki/Home.md) (em inglês): instalação, todas as variáveis
-de ambiente, painel, login, log e solução de problemas. Vindo da 1.1.0: leia
+Comece pela [página inicial da wiki](docs/wiki/Home-pt-BR.md): instalação, todas as variáveis de
+ambiente, o painel, o login, os logs e a solução de problemas. Vindo da 1.1.0: leia
 [Atualizando para a 1.2.0](docs/wiki/Docker-Deployment-pt-BR.md#atualizando-para-a-120).
 
 ## Desenvolvimento
@@ -95,8 +96,7 @@ Para rodar localmente, aponte `ROUTER_URL` para o seu gateway, defina `WEB_HOST=
 9RTKSync --daemon --db-path /path/to/data.sqlite
 ```
 
-O `docker-compose.test.yml` é uma bancada viva (um gateway real mais o sincronizador). Para conferir uma imagem construída: `pip install ".[test]"`,
-`docker build -t 9rtksync:test .` e
+O `docker-compose.test.yml` é uma bancada viva (um gateway real mais o sincronizador). Para conferir uma imagem construída: `pip install ".[test]"`, `docker build -t 9rtksync:test .` e
 `TEST_DOCKER_IMAGE=9rtksync:test python3 -m unittest tests/test_container.py`.
 
 Ferramentas de agente: [recursos do AgentDevKit](.pbai4devs/README.md),
@@ -104,11 +104,11 @@ Ferramentas de agente: [recursos do AgentDevKit](.pbai4devs/README.md),
 
 ## Como contribuir
 
-- `main` é o único ramo e é protegido: abra um pull request a partir de um fork e aguarde o CI.
+- `main` é o único branch e é protegido: abra um pull request a partir de um fork e aguarde o CI.
 - Os commits levam a identidade da pessoa que contribui. Agentes de código nunca assinam commits nem
   acrescentam atribuição de agente.
-- Relate bugs e peça provedores nas [Issues](https://github.com/pathbit/9RTKSync/issues).
-- Gateway original: [9Router on GitHub](https://github.com/decolua/9router).
+- Relate bugs e peça provedores nas [Issues do GitHub](https://github.com/pathbit/9RTKSync/issues).
+- Gateway original: [9Router no GitHub](https://github.com/decolua/9router).
 
 ## Licença
 

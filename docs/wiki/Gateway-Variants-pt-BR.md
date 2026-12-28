@@ -1,6 +1,6 @@
 # Variantes de gateway
 
-[English](Gateway-Variants.md) | Português (Brasil)
+[English](Gateway-Variants.md) | Português (Brasil) | [Español](Gateway-Variants-es.md)
 
 O 9RTKSync abre o arquivo SQLite do gateway para leitura e escrita (tabelas `providerConnections`,
 `combos` e `apiKeys`) e só chama o gateway por HTTP para saber se ele responde e para ler
@@ -15,7 +15,7 @@ só com a `image` do gateway trocada.
 
 | Gateway | Tipo | Testado | Resultado | O que definir |
 | :--- | :--- | :--- | :--- | :--- |
-| `decolua/9router` | O original | `decolua/9router:0.6.5` | Funciona como documentado | Nada. `REQUIRE_API_KEY` e `REQUIRE_LOGIN` não têm efeito nele: decidem os ajustes `requireLogin` e `requireApiKey` do próprio gateway, ligados os dois num volume novo ([Remote Access](Remote-Access-pt-BR.md)) |
+| `decolua/9router` | O original | `decolua/9router:0.6.5` | Funciona como documentado | Nada. `REQUIRE_API_KEY` e `REQUIRE_LOGIN` não têm efeito nele: decidem os ajustes `requireLogin` e `requireApiKey` do próprio gateway, ligados os dois num volume novo ([Acesso remoto](Remote-Access-pt-BR.md)) |
 | `mhiqrambg/9router-mibp-version` | Fork em JavaScript | `mhiqrambhrng/9router-mibp-version:2.0.0` | Funciona como documentado | Nada |
 | `Vanszs/VansRouter` | Fork em JavaScript | `ghcr.io/vanszs/vansrouter:latest` (0.93.1) | Funciona como documentado | Nada. O `/v1/models` dele não lista combos |
 | `techysy/10router` | Fork em JavaScript que cifra credenciais em repouso (`enc:v1:`) | `ghcr.io/techysy/10router:latest` (1.8.8) | Funciona como documentado; credenciais cifradas são [só monitoradas](#limites-que-nenhuma-configuração-muda) | Nada |
@@ -30,7 +30,7 @@ só com a `image` do gateway trocada.
 
 Cada bloco traz só as linhas que diferem do `docker-compose.example.yml`. Gateway sem bloco não
 precisa de nenhuma. Em qualquer gateway, `COMBOS_SYNC_ENABLED=0` deixa os combos do gateway como
-estão ([Configuration](Configuration.md)).
+estão ([Configuração](Configuration-pt-BR.md)).
 
 ### 9RouterX
 
@@ -60,7 +60,8 @@ estão ([Configuration](Configuration.md)).
 - Tire o volume `9rtksync_logs:/app/logs`: essa pasta da imagem pertence ao uid 1000.
 - A pasta do usuário montada passa a ser lida como uid `10001`: um arquivo de credencial que o seu
   usuário guarda com modo 0600 não é lido, e nenhuma linha de log avisa
-  ([Configuration](Configuration.md), `HOST_HOME`). O mesmo vale para os outros blocos com este `user:`.
+  ([Configuração](Configuration-pt-BR.md), `HOST_HOME`). O mesmo vale para os outros blocos com
+  este `user:`.
 - `HOSTNAME`, `NEXT_PUBLIC_BASE_URL`, `NODE_ENV`, `REQUIRE_API_KEY` e `REQUIRE_LOGIN` não têm efeito neste gateway.
 - Só com a imagem trocada o gateway não sobe: `mkdir /app/data/db: permission denied`.
 - Para alcançar um servidor de modelos local, como o Ollama, defina `ALLOW_PRIVATE_NETWORKING=true`
@@ -139,8 +140,8 @@ vibecoder11200/9router, o 9router-pro e as chaves criadas no painel do 9RouterX 
 que possa ser enviado, e o cartão **Modelos cadastrados** diz `O gateway não tem nenhuma chave
 ativa emitida, e ele só entrega o catálogo de modelos a uma chave que ele mesmo emitiu.` Defina
 `ROUTER_API_KEY` com uma chave do gateway em claro: é ela que vai, a coluna não é lida, e o valor
-nunca entra em log nem é desenhado. Só esse cartão depende dela; a sincronização, os combos e o
-`/healthz` não.
+nunca entra em log nem é desenhado na tela. Só esse cartão depende dela; a sincronização, os combos
+e o `/healthz` não.
 
 ## Limites que nenhuma configuração muda
 
@@ -152,8 +153,8 @@ nunca entra em log nem é desenhado. Só esse cartão depende dela; a sincroniza
   sincronizador não consegue lê-las: cada conexão aparece com o seu tipo (`OAuth 2.0` ou
   `API Key`) e é só monitorada. Nada é renovado, e nenhuma credencial achada no host é gravada na
   linha. A versão 1.0.4 gravava em
-  `data` dessas linhas, em claro e ao lado do cofre, os tokens Google achados no host. Deixe a
-  variável sem definir quando o sincronizador tiver de renovar tokens.
+  `data` dessas linhas, em claro e ao lado do cofre, os tokens Google achados no host.
+  Deixe a variável sem definir quando o sincronizador tiver de renovar tokens.
 - **Credenciais cifradas em repouso são só monitoradas.** 10router (texto `enc:v1:`) e 9router-pro
   (um envelope JSON com `v`, `iv`, `tag`, `data`): uma credencial assim nunca é renovada, nunca é
   trocada por uma credencial achada no host e nunca é enviada a lugar nenhum; fica idêntica byte
@@ -171,7 +172,7 @@ nunca entra em log nem é desenhado. Só esse cartão depende dela; a sincroniza
 ## Gateways não suportados ou que não podem ser usados
 
 O banco é recusado antes de qualquer escrita, e o motivo é impresso. `<...>` é um caminho ou um
-número. As mensagens saem em inglês.
+número.
 
 Sem arquivo SQLite, e com um `db.json` na pasta do banco ou na de cima (n9router; o 9Router antes
 de migrar para SQLite) — não suportado:
@@ -210,7 +211,7 @@ um ciclo.
 | `/healthz` | `503 DATABASE_NOT_READY`. |
 | Painel | O cartão do gateway diz `Banco não encontrado`, também quando o arquivo existe e foi recusado, e o cartão **Modelos cadastrados** diz `O gateway não respondeu ao catálogo de modelos.` Um banco que pode ser lido e não escrito é desenhado como se nada estivesse errado. |
 
-Um banco que ainda não existe, sem `db.json` ao lado, é esperado: o `--once` imprime
+Um banco que ainda não existe, sem `db.json` ao lado, é aguardado: o `--once` imprime
 `[*] Waiting for the gateway to create its database.` e sai com `0`, o `--status` imprime
 `[ERROR] SQLite database not found at: <DB_PATH>` e sai com `1`, e o `/healthz` responde
 `503 DATABASE_NOT_READY` até o arquivo existir.

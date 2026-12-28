@@ -1,6 +1,6 @@
 # Gateway variants
 
-English | [Português (Brasil)](Gateway-Variants-pt-BR.md)
+English | [Português (Brasil)](Gateway-Variants-pt-BR.md) | [Español](Gateway-Variants-es.md)
 
 9RTKSync opens the gateway's SQLite file read-write (tables `providerConnections`, `combos` and
 `apiKeys`) and calls the gateway over HTTP only to see whether it answers and to read

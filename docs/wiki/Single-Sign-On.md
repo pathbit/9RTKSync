@@ -1,6 +1,6 @@
 # Single sign-on: signing in through an identity provider
 
-English | [Português (Brasil)](Single-Sign-On-pt-BR.md)
+English | [Português (Brasil)](Single-Sign-On-pt-BR.md) | [Español](Single-Sign-On-es.md)
 
 The dashboard has always had two doors, and single sign-on adds a third way of
 *creating a session* — not a third kind of session. The cookie handed out at the

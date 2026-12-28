@@ -1,5 +1,7 @@
 # Authentication
 
+English | [Português (Brasil)](Authentication-pt-BR.md) | [Español](Authentication-es.md)
+
 Browsers sign in at `/login` and receive a session cookie valid for 8 hours, or until sign-out,
 which ends it on the server; a client that does not ask for HTML (curl, monitoring) uses HTTP Basic Auth with the same credentials. Three
 credential sources are evaluated in a fixed order, implemented in [`src/nine_rtksync/auth.py`](https://github.com/pathbit/9RTKSync/blob/main/src/nine_rtksync/auth.py)

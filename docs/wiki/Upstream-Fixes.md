@@ -1,5 +1,7 @@
 # Upstream Fixes
 
+English | [Português (Brasil)](Upstream-Fixes-pt-BR.md) | [Español](Upstream-Fixes-es.md)
+
 Some of what this synchronizer works around are bugs in the gateways themselves. Where that is
 the case, the fix belongs upstream — a workaround in a sidecar helps only the people running the
 sidecar.

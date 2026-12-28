@@ -1,5 +1,7 @@
 # Installation
 
+English | [Português (Brasil)](Installation-pt-BR.md) | [Español](Installation-es.md)
+
 Two supported paths: Docker (recommended) and a local Python virtual environment.
 For a complete guide covering Docker run, Compose, Headroom, Tunnel, and Tailscale, see [Docker Deployment](Docker-Deployment.md).
 

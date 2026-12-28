@@ -1,6 +1,6 @@
 # Lab Keycloak for the three RTKSync dashboards
 
-English | [Português (Brasil)](README.pt-BR.md)
+English | [Português (Brasil)](README.pt-BR.md) | [Español](README.es.md)
 
 The compose file starts a SAML realm at `http://localhost:19557` and registers the test dashboards of
 9RTKSync, OmniRTKSync and LiteLlmRTKSync. The identity provider's port is bound to loopback.

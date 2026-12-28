@@ -1,5 +1,7 @@
 # 9RTKSync
 
+English | [Português (Brasil)](Home-pt-BR.md) | [Español](Home-es.md)
+
 **9Router Universal Token & Connection Synchronizer** — a high-availability guardian for
 [9Router](https://github.com/decolua/9router) gateways. It keeps OAuth accounts alive, heals
 credential formats the gateway cannot read, clears stale rate-limit locks, and reports exactly

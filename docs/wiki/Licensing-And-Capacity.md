@@ -1,6 +1,6 @@
 # Licensing and capacity: how many subscriptions for how many developers
 
-English | [Português (Brasil)](Licensing-And-Capacity-pt-BR.md)
+English | [Português (Brasil)](Licensing-And-Capacity-pt-BR.md) | [Español](Licensing-And-Capacity-es.md)
 
 "We are twelve developers — how many Max subscriptions do I buy?" is the first
 question anyone asks after the gateway is up, and it is the one this wiki cannot
