@@ -118,8 +118,12 @@ Or with no local install at all:
 
 ```bash
 docker compose --env-file .env -f docker-compose.example.yml pull 9rtk-sync
-docker compose --env-file .env -f docker-compose.example.yml up -d 9rtk-sync
+docker compose --env-file .env -f docker-compose.example.yml up -d --remove-orphans
 ```
+
+`pull` comes first: without it, Compose keeps running the cached `:latest`. With a tunnel, add
+`--profile tunnel` to the second command. Coming from 1.1.0, also read
+[Upgrading to 1.2.0](Docker-Deployment.md#upgrading-to-120).
 
 State that survives upgrades lives in the data volume: `ui_prefs.sqlite` (interface language and
 screen-set credentials) and `.dashboard_recovery` (break-glass hash). None of them are stored in

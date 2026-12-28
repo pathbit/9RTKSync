@@ -61,7 +61,7 @@ docker exec 9rtk-sync cat /app/data/db/.dashboard_recovery
 ## Images
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.1.0
+docker pull ghcr.io/pathbit/9rtksync:1.2.0
 docker pull ghcr.io/pathbit/9rtksync:latest
 ```
 
@@ -73,7 +73,8 @@ synchronizer to a gateway you already run, copy its `9rtk-sync` service: same da
 ## Documentation
 
 Start at the [wiki home](docs/wiki/Home.md): installation, every environment variable, the
-dashboard, sign-in, logging and troubleshooting. Upgrading from 1.1.0: read
+dashboard, sign-in, logging and troubleshooting. Upgrading from 1.1.0: `pull` the new image before
+`up -d --remove-orphans`, and read
 [Upgrading to 1.2.0](docs/wiki/Docker-Deployment.md#upgrading-to-120).
 
 ## Development

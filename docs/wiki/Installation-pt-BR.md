@@ -118,8 +118,12 @@ Ou sem instalar nada localmente:
 
 ```bash
 docker compose --env-file .env -f docker-compose.example.yml pull 9rtk-sync
-docker compose --env-file .env -f docker-compose.example.yml up -d 9rtk-sync
+docker compose --env-file .env -f docker-compose.example.yml up -d --remove-orphans
 ```
+
+O `pull` vem primeiro: sem ele, o Compose continua rodando o `:latest` em cache. Com o túnel,
+acrescente `--profile tunnel` ao segundo comando. Vindo da 1.1.0, leia também
+[Atualizando para a 1.2.0](Docker-Deployment-pt-BR.md#atualizando-para-a-120).
 
 O estado que sobrevive às atualizações fica no volume de dados: `ui_prefs.sqlite` (idioma da
 interface e credenciais definidas na tela) e `.dashboard_recovery` (hash de recuperação de

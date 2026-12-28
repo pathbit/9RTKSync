@@ -62,7 +62,7 @@ docker exec 9rtk-sync cat /app/data/db/.dashboard_recovery
 ## Imágenes
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.1.0
+docker pull ghcr.io/pathbit/9rtksync:1.2.0
 docker pull ghcr.io/pathbit/9rtksync:latest
 ```
 
@@ -75,7 +75,8 @@ añadir el sincronizador a un gateway que ya tiene en marcha, copie su servicio 
 
 Empiece por el [inicio de la wiki](docs/wiki/Home-es.md): instalación, todas las variables de
 entorno, el panel, el inicio de sesión, los logs y la solución de problemas. Si actualiza desde la
-1.1.0, lea [Actualización a 1.2.0](docs/wiki/Docker-Deployment-es.md#actualización-a-120).
+1.1.0, descargue la imagen nueva (`pull`) antes de `up -d --remove-orphans` y lea
+[Actualización a 1.2.0](docs/wiki/Docker-Deployment-es.md#actualización-a-120).
 
 ## Desarrollo
 

@@ -13,9 +13,9 @@ Las imágenes Docker multiarquitectura oficiales (`linux/amd64` y `linux/arm64`)
 Use una etiqueta numérica para fijar una release o `:latest` para seguir la release estable más reciente. La etiqueta de la release actual está en la [última release en GitHub](https://github.com/pathbit/9RTKSync/releases/latest). Para fijar la versión en Compose, use la misma etiqueta numérica en su campo `image`.
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.1.0
+docker pull ghcr.io/pathbit/9rtksync:1.2.0
 docker pull ghcr.io/pathbit/9rtksync:latest
-docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.1.0
+docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.2.0
 ```
 
 El manifiesto lista `linux/amd64` y `linux/arm64`. Su `Digest` debe coincidir con el valor de las notas de la release en GitHub.
@@ -30,9 +30,18 @@ La 1.2.0 pasa a inglés los nombres de archivos, identificadores, rutas y herram
 campos de formulario, los parámetros de consulta antiguos y el perfil de compose `tunel` siguen
 funcionando. Esto puede requerir una acción de su parte:
 
-- **Ejecute esto una vez:** `docker compose -f docker-compose.example.yml up -d --remove-orphans` (añada `--profile tunnel` si usa el túnel).
-  El servicio del túnel ahora es `9rtk-tunnel`. Un túnel iniciado con el nombre antiguo sigue en
-  marcha, y mantiene el gateway público, hasta que se elimina.
+- **Ejecute esto una vez, en este orden:** descargue la imagen nueva y después recree. Si usa el
+  túnel, añada `--profile tunnel` al segundo comando.
+
+  ```bash
+  docker compose -f docker-compose.example.yml pull 9rtk-sync
+  docker compose -f docker-compose.example.yml up -d --remove-orphans
+  ```
+
+  Sin el `pull`, Compose sigue ejecutando el `:latest` en caché, todavía la 1.1.0. Si fijó una
+  etiqueta numérica, cámbiela antes a `1.2.0`. El servicio del túnel ahora es `9rtk-tunnel`:
+  `--remove-orphans` elimina el que se inició con el nombre antiguo, que si no mantendría el gateway
+  público.
 - **Vuelva a iniciar sesión.** Las sesiones abiertas terminan cuando se reinicia el contenedor.
 - **Cambió la etiqueta de log.** `[PAINEL]` ahora es `[DASHBOARD]`. Actualice cualquier alerta que
   la busque.
@@ -47,7 +56,9 @@ funcionando. Esto puede requerir una acción de su parte:
   `[LOGIN] credencial recusada no formulário, de …`), para que filtros como fail2ban sigan
   coincidiendo. Un filtro que coincida con cualquier línea `[LOGIN]` cuenta cada fallo dos veces.
 - **Idioma.** Las instalaciones nuevas empiezan en inglés. Una instalación existente donde nadie
-  eligió idioma sigue en portugués. Un contenedor sin volumen de datos cuenta como nuevo.
+  eligió idioma sigue en portugués. La actualizada se reconoce por lo que dejó la
+  1.1.0, que puede ser solo su log: un contenedor que no conservó ni la carpeta de datos ni los
+  logs cuenta como nuevo.
 
 ---
 

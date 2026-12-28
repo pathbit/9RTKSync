@@ -122,8 +122,8 @@ services:
   # login" and "Require API key" are on there before starting a tunnel -- the
   # gateway dashboard itself warns you ("Change the default dashboard password
   # before activating the tunnel").
-  # Upgrading: run `up -d --remove-orphans` once, or a tunnel started under the
-  # former service name keeps the gateway public.
+  # Upgrading: run `pull`, then `up -d --remove-orphans`, or a tunnel started under
+  # the former service name keeps the gateway public.
   9rtk-tunnel:
     # A container instead of the gateway's button: in 9Router 0.6.5 the button
     # downloads cloudflared into the data folder INSIDE the gateway container, and
