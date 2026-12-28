@@ -37,7 +37,7 @@ class TestStorageAtStartup(unittest.TestCase):
         path = saml_settings.get_auth_file_path()
         self.assertEqual(os.path.dirname(path), self.data_dir)
         self.assertEqual(saml_settings.ensure_recovery_hash(), ("", False))
-        self.assertFalse(os.path.exists(self.data_dir), "quem cria a pasta do banco é o gateway")
+        self.assertFalse(os.path.exists(self.data_dir), "the one that creates the database folder is the gateway")
 
     def test_the_recovery_credential_is_written_once_the_gateway_creates_the_folder(self):
         saml_settings = self.settings()
@@ -51,7 +51,7 @@ class TestStorageAtStartup(unittest.TestCase):
             self.assertEqual(file_path.read(), value)
 
     def test_an_explicit_data_dir_is_created(self):
-        ours = os.path.join(self.tmp.name, "painel")
+        ours = os.path.join(self.tmp.name, "dashboard")
         with unittest.mock.patch.dict(os.environ, {"DATA_DIR": ours}):
             path = Settings(db_path=self.db_path, validate_credentials=False).get_auth_file_path()
         self.assertTrue(os.path.isdir(ours))
@@ -63,7 +63,7 @@ class TestStorageAtStartup(unittest.TestCase):
         self.assertNotEqual(
             os.path.dirname(prefs),
             os.path.expanduser("~"),
-            "a senha do painel nao pode ser gravada fora do volume de dados",
+            "the dashboard password cannot be written outside the data volume",
         )
 
     def test_the_password_survives_a_second_resolution(self):
@@ -77,7 +77,7 @@ class TestStorageAtStartup(unittest.TestCase):
         self.assertIsNotNone(read_db_credentials(prefs_again))
 
     def test_a_path_that_cannot_be_created_does_not_crash(self):
-        settings = Settings(db_path="/proc/nao-pode-criar/data.sqlite", validate_credentials=False)
+        settings = Settings(db_path="/proc/cannot-create/data.sqlite", validate_credentials=False)
         path = settings.get_auth_file_path()
         # Does not raise.
         self.assertTrue(path.endswith(".dashboard_auth.json"))
@@ -110,15 +110,15 @@ class TestRecoveryAfterTheGateway(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.data_dir, ".dashboard_recovery")))
 
     def test_the_loop_calls_the_hook_until_it_succeeds(self):
-        responses, call_log, voltas = iter([False, False, True]), [], []
+        responses, call_log, rounds = iter([False, False, True]), [], []
 
         def hook():
             call_log.append(1)
             return next(responses)
 
         def nap(_):
-            voltas.append(1)
-            if len(voltas) == 6:
+            rounds.append(1)
+            if len(rounds) == 6:
                 raise KeyboardInterrupt
 
         saml_settings = Settings(db_path=self.db_path, enable_web=False, cron_enabled=False)

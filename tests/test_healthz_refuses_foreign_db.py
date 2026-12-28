@@ -21,7 +21,7 @@ GATEWAY_DB = (
     "CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, "
     "data TEXT, createdAt TEXT, updatedAt TEXT)"
 )
-FOREIGN_DB = "CREATE TABLE contas (id INTEGER PRIMARY KEY, nome TEXT)"
+FOREIGN_DB = "CREATE TABLE accounts (id INTEGER PRIMARY KEY, name TEXT)"
 
 
 class TestHealthzRefusesForeignDb(unittest.TestCase):
@@ -39,7 +39,7 @@ class TestHealthzRefusesForeignDb(unittest.TestCase):
     def _healthz(self):
         settings = Settings(
             db_path=self.db_path, web_host="127.0.0.1", web_port=0,
-            dashboard_user="admin", dashboard_password="senha-forte",
+            dashboard_user="admin", dashboard_password="strong-password",
         )
         self.server = web_server.start_web_server(
             "127.0.0.1", 0, self.db_path, router_url="", settings=settings

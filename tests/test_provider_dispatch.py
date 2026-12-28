@@ -34,7 +34,7 @@ def connection(provider: str, **data) -> ConnectionRecord:
     return ConnectionRecord(
         id="c1",
         provider=provider,
-        name="Teste",
+        name="Test",
         created_at="2026-01-01",
         updated_at="2026-01-01",
         data_raw=json.dumps(data),
@@ -48,7 +48,7 @@ class TestLocalIsNotTakenByKeyHandler(unittest.TestCase):
         self.local = connection(
             "openai-compatible-chat-ollama-local",
             baseUrl="http://127.0.0.1:11434/v1",
-            apiKey="chave-de-fachada",
+            apiKey="placeholder-key",
         )
 
     def test_the_api_key_handler_declines_a_local_connection(self):
@@ -65,7 +65,7 @@ class TestLocalIsNotTakenByKeyHandler(unittest.TestCase):
         self.assertIsInstance(chosen[0], LocalProvider)
 
     def test_a_cloud_key_still_goes_to_the_api_key_handler(self):
-        cloud = connection("groq", apiKey="gsk_qualquer")
+        cloud = connection("groq", apiKey="gsk_anything")
         self.assertTrue(ApiKeyProvider().can_handle(cloud))
         self.assertFalse(LocalProvider().can_handle(cloud))
 
@@ -80,7 +80,7 @@ class TestCheckIsNotRenewal(unittest.TestCase):
             return_value=CheckResult(state=STATE_VALID, detail="ok", checked_at="2026-01-01T00:00:00Z"),
         ):
             renewed, data, _ = provider.check_and_refresh(connection("groq", apiKey="gsk_a"))
-        self.assertFalse(renewed, "verificar chave nao e renovar chave")
+        self.assertFalse(renewed, "checking a key is not refreshing a key")
         # But the result of the check has to be written all the same.
         self.assertIsNotNone(data)
         self.assertEqual(data["testStatus"], "active")
@@ -88,10 +88,10 @@ class TestCheckIsNotRenewal(unittest.TestCase):
     def test_a_different_key_on_the_host_is_reported_not_written(self):
         class FakeDiscovery:
             def get_credential_for_provider(self, provider):
-                return {"apiKey": "gsk_nova", "source_path": "~/.config/x"}
+                return {"apiKey": "gsk_new", "source_path": "~/.config/x"}
 
         provider = ApiKeyProvider(discovery=FakeDiscovery(), validate_credentials=False)
-        renewed, data, notes = provider.check_and_refresh(connection("groq", apiKey="gsk_antiga"))
+        renewed, data, notes = provider.check_and_refresh(connection("groq", apiKey="gsk_old"))
         self.assertFalse(renewed)
         self.assertIsNone(data)
         self.assertTrue([n for n in notes if "not written" in n], notes)
@@ -101,7 +101,7 @@ class TheProbeTestsTheStoredKey(unittest.TestCase):
     def test_the_key_of_the_host_is_not_judged_in_its_place(self):
         class FakeDiscovery:
             def get_credential_for_provider(self, provider):
-                return {"apiKey": "gsk_nova", "source_path": "host"}
+                return {"apiKey": "gsk_new", "source_path": "host"}
 
         seen_views = []
 
@@ -111,9 +111,9 @@ class TheProbeTestsTheStoredKey(unittest.TestCase):
 
         provider = ApiKeyProvider(discovery=FakeDiscovery(), validate_credentials=True)
         with unittest.mock.patch("nine_rtksync.providers.api_keys.check_api_key", side_effect=spy):
-            provider.check_and_refresh(connection("groq", apiKey="gsk_revogada"))
+            provider.check_and_refresh(connection("groq", apiKey="gsk_revoked"))
 
-        self.assertEqual(seen_views, ["gsk_revogada"],
+        self.assertEqual(seen_views, ["gsk_revoked"],
                          "the verdict written on the row is about the key the gateway uses")
 
 
@@ -138,28 +138,28 @@ class TestEmptyCatalogIsNotAnOutage(unittest.TestCase):
 class TestLocalInstanceKeyWithLineBreak(unittest.TestCase):
     def test_it_is_not_sent_and_the_error_does_not_quote_it(self):
         """The HTTP client refuses the header and quotes the whole value: that went to the log and the screen."""
-        key = "sk-SEGREDO-DA-INSTANCIA\n"
+        key = "sk-SECRET-OF-THE-INSTANCE\n"
         with unittest.mock.patch(
             "nine_rtksync.providers.local.urllib.request.urlopen",
-            side_effect=AssertionError("nada pode sair com esta chave"),
+            side_effect=AssertionError("nothing may go out with this key"),
         ) as open_url:
             models, error = LocalProvider().discover_models("http://127.0.0.1:11434/v1", key)
         self.assertEqual(models, [])
         self.assertIn("line break", error)
-        self.assertNotIn("SEGREDO", error)
+        self.assertNotIn("SECRET", error)
         open_url.assert_not_called()
 
     def test_the_status_written_back_does_not_carry_it(self):
         conn = connection(
-            "openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1", apiKey="sk-SEGREDO-DA-INSTANCIA\r\n"
+            "openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1", apiKey="sk-SECRET-OF-THE-INSTANCE\r\n"
         )
         with unittest.mock.patch(
             "nine_rtksync.providers.local.urllib.request.urlopen",
-            side_effect=AssertionError("nada pode sair com esta chave"),
+            side_effect=AssertionError("nothing may go out with this key"),
         ):
             _, data, messages = LocalProvider().check_and_refresh(conn)
         stored = json.dumps({k: v for k, v in data.items() if k != "apiKey"}) + json.dumps(messages)
-        self.assertNotIn("SEGREDO", stored)
+        self.assertNotIn("SECRET", stored)
         self.assertEqual(data["credentialState"], "unreachable")
 
 
@@ -195,7 +195,7 @@ class TestUnbuildableLocalRequest(unittest.TestCase):
 
     def test_a_key_that_does_not_fit_a_header(self):
         # No simulation: the HTTP client refuses the header before opening the connection.
-        for key in ("sk-SEGREDO-\u2026-fim", "sk-SEGREDO-\u043a\u043b\u044e\u0447"):
+        for key in ("sk-SECRET-\u2026-end", "sk-SECRET-\u043a\u043b\u044e\u0447"):
             with self.subTest(key=ascii(key)):
                 models, message = LocalProvider().discover_models("http://127.0.0.1:9/v1", key)
                 self.assertEqual(models, [])
@@ -234,15 +234,15 @@ class TestDeclaredAddressBeatsName(unittest.TestCase):
         return seen_views
 
     def test_an_azure_openai_key_never_reaches_api_openai_com(self):
-        urls = self.probed_urls("azure-openai", "k", "https://minha-org.openai.azure.com/v1")
+        urls = self.probed_urls("azure-openai", "k", "https://my-org.openai.azure.com/v1")
         self.assertEqual(len(urls), 1)
         self.assertNotIn("api.openai.com", urls[0])
-        self.assertIn("minha-org.openai.azure.com", urls[0])
+        self.assertIn("my-org.openai.azure.com", urls[0])
 
     def test_a_proxied_anthropic_key_never_reaches_api_anthropic_com(self):
-        urls = self.probed_urls("anthropic", "k", "https://proxy.interno.example/v1")
+        urls = self.probed_urls("anthropic", "k", "https://proxy.internal.example/v1")
         self.assertNotIn("api.anthropic.com", urls[0])
-        self.assertIn("proxy.interno.example", urls[0])
+        self.assertIn("proxy.internal.example", urls[0])
 
     def test_the_vendor_endpoint_is_still_used_when_no_address_is_declared(self):
         urls = self.probed_urls("anthropic", "k", None)
@@ -276,22 +276,22 @@ class TestVendorAuthSurvives(unittest.TestCase):
             return CheckResult(state=STATE_VALID, detail="ok", checked_at="2026-01-01T00:00:00Z")
 
         with unittest.mock.patch("nine_rtksync.credential_check._execute", side_effect=spy):
-            check_api_key(provider, "a-chave", base_url=base_url)
+            check_api_key(provider, "the-key", base_url=base_url)
         return seen
 
     def test_a_proxied_anthropic_keeps_its_x_api_key_header(self):
-        seen = self.probe_headers("anthropic", "https://proxy.interno.example/v1")
-        self.assertIn("proxy.interno.example", seen["__url__"])
-        self.assertEqual(seen.get("x-api-key"), "a-chave")
+        seen = self.probe_headers("anthropic", "https://proxy.internal.example/v1")
+        self.assertIn("proxy.internal.example", seen["__url__"])
+        self.assertEqual(seen.get("x-api-key"), "the-key")
         self.assertNotIn("authorization", seen)
 
     def test_a_proxied_gemini_keeps_its_google_header_and_its_400_rule(self):
-        seen = self.probe_headers("gemini", "https://proxy.interno.example/v1")
-        self.assertEqual(seen.get("x-goog-api-key"), "a-chave")
+        seen = self.probe_headers("gemini", "https://proxy.internal.example/v1")
+        self.assertEqual(seen.get("x-goog-api-key"), "the-key")
 
     def test_a_provider_that_uses_bearer_still_uses_bearer(self):
-        seen = self.probe_headers("groq", "https://proxy.interno.example/v1")
-        self.assertEqual(seen.get("authorization"), "Bearer a-chave")
+        seen = self.probe_headers("groq", "https://proxy.internal.example/v1")
+        self.assertEqual(seen.get("authorization"), "Bearer the-key")
 
 
 class TestCatalogThatEmptied(unittest.TestCase):
@@ -304,5 +304,5 @@ class TestCatalogThatEmptied(unittest.TestCase):
         )
         with unittest.mock.patch.object(LocalProvider, "discover_models", return_value=([], "")):
             _, data, _ = LocalProvider().check_and_refresh(conn)
-        self.assertIsNotNone(data, "esvaziar o catalogo e uma mudanca que precisa ser gravada")
+        self.assertIsNotNone(data, "emptying the catalog is a change that needs to be written")
         self.assertEqual(data["discoveredModels"], [])

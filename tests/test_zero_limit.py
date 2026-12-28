@@ -24,7 +24,7 @@ class ZeroLimitIsALimit(unittest.TestCase):
         self.assertEqual(key.health(), HEALTH_OVER_BUDGET)
 
     def test_an_absent_or_unreadable_budget_is_still_not_declared(self):
-        for value in (None, "", "sem-numero", -1):
+        for value in (None, "", "no-number", -1):
             with self.subTest(value=value):
                 key = VirtualKeyRecord({"id": "k", "spend": 3.0, "max_budget": value})
                 self.assertIsNone(key.max_budget)
@@ -40,7 +40,7 @@ class ZeroLimitIsALimit(unittest.TestCase):
                     self.assertEqual(key.health(), HEALTH_BLOCKED)
 
     def test_a_missing_or_positive_rate_limit_does_not_block_the_key(self):
-        for value in (None, 5, False, "sem-numero"):
+        for value in (None, 5, False, "no-number"):
             with self.subTest(value=value):
                 key = VirtualKeyRecord({"id": "k", "rpm_limit": value})
                 self.assertFalse(key.zero_limit)

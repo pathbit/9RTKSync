@@ -62,7 +62,7 @@ class TestStatusSaysWhetherGatewayAnswers(unittest.TestCase):
     def _status(self, gateway_url: str) -> dict:
         settings = Settings(
             db_path=self.db_path, web_host="127.0.0.1", web_port=0,
-            dashboard_user="admin", dashboard_password="senha-forte",
+            dashboard_user="admin", dashboard_password="strong-password",
             dashboard_auth_from_env=True,
         )
         dashboard = web_server.start_web_server(
@@ -70,7 +70,7 @@ class TestStatusSaysWhetherGatewayAnswers(unittest.TestCase):
         )
         self.servers.append(dashboard)
         req = urllib.request.Request(f"http://127.0.0.1:{dashboard.server_address[1]}/api/status")
-        req.add_header("Authorization", "Basic " + base64.b64encode(b"admin:senha-forte").decode())
+        req.add_header("Authorization", "Basic " + base64.b64encode(b"admin:strong-password").decode())
         with urllib.request.urlopen(req, timeout=8) as resp:
             return json.loads(resp.read().decode("utf-8"))
 

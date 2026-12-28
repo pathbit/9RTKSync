@@ -204,7 +204,7 @@ No access to the gateway database <DB_PATH> (<cause>): this process runs as uid:
 | Daemon | `[ERROR] <message>` in the log on every cycle; the process keeps running. |
 | `POST /api/sync` | The message in `result.error`. |
 | `/healthz` | `503 DATABASE_NOT_READY`. |
-| Dashboard | The gateway card says `Database not found`, also when the file exists and was refused, and the **Registered models** card says `The gateway did not answer the model catalogue.` A database that can be read and not written is drawn as if nothing were wrong. |
+| Dashboard | The gateway card says `Database not found`, also when the file exists and was refused, and the **Registered models** card says `The gateway did not answer the model catalog.` A database that can be read and not written is drawn as if nothing were wrong. |
 
 A database that does not exist yet, with no `db.json` beside it, is waited for: `--once` prints
 `[*] Waiting for the gateway to create its database.` and exits `0`, `--status` prints

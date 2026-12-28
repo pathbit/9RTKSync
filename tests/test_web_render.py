@@ -36,12 +36,12 @@ def make_conn(provider: str, name: str, data: dict) -> ConnectionRecord:
 
 class TestRenderHelpers(unittest.TestCase):
     def test_duration_formatting(self):
-        self.assertEqual(render.format_duration(None), "Ilimitado / N/A")
+        self.assertEqual(render.format_duration(None), "Unlimited / N/A")
         self.assertEqual(render.format_duration(None, "en"), "Unlimited / N/A")
-        self.assertEqual(render.format_duration(None, "pt"), "Ilimitado / N/A")
-        self.assertEqual(render.format_duration(0), "Expirado")
+        self.assertEqual(render.format_duration(None, "pt"), i18n.translate("duration.unlimited", "pt"))
+        self.assertEqual(render.format_duration(0), "Expired")
         self.assertEqual(render.format_duration(0, "en"), "Expired")
-        self.assertEqual(render.format_duration(-5, "es"), "Expirado")
+        self.assertEqual(render.format_duration(-5, "es"), i18n.translate("duration.expired", "es"))
         self.assertEqual(render.format_duration(45), "45s")
         self.assertEqual(render.format_duration(1440), "24 min")
         self.assertEqual(render.format_duration(3660), "1h 01min")
@@ -56,7 +56,7 @@ class TestRenderHelpers(unittest.TestCase):
         for status in produced:
             for lang in i18n.LANGUAGES:
                 label = i18n.translate(f"health.{status}", lang)
-                self.assertNotEqual(label, f"health.{status}", f"sem traducao: {status}/{lang}")
+                self.assertNotEqual(label, f"health.{status}", f"no translation: {status}/{lang}")
             self.assertNotIn("Unknown", render.health_badge(status, "en")) if status != "unknown" else None
 
     def test_health_badge_reflects_the_model_status(self):
@@ -79,11 +79,12 @@ class TestRenderHelpers(unittest.TestCase):
             "refreshToken": "ref",
             "expiresAt": now_ms + (24 * 60 * 1000),
         })
-        self.assertIn("Fora da margem de 15 min", render.render_refresh_reason(conn, 900))
+        self.assertIn("Outside the 15 min margin", render.render_refresh_reason(conn, 900))
         self.assertIn("Outside the 15 min margin", render.render_refresh_reason(conn, 900, "en"))
         reason_pt = render.render_refresh_reason(conn, refresh_margin=900, lang="pt")
-        self.assertIn("Fora da margem de 15 min", reason_pt)
-        self.assertIn("renovação prevista", reason_pt)
+        # Everything before the time left: the margin and the announcement of the renewal.
+        expected = i18n.translate("reason.outside_margin", "pt").split("{eta}")[0].format(margin=15)
+        self.assertIn(expected, reason_pt)
 
     def test_refresh_reason_inside_margin(self):
         now_ms = int(time.time() * 1000)
@@ -91,32 +92,33 @@ class TestRenderHelpers(unittest.TestCase):
             "accessToken": "tok", "refreshToken": "ref",
             "expiresAt": now_ms + (5 * 60 * 1000),
         })
-        self.assertIn("Dentro da margem", render.render_refresh_reason(conn, 900))
+        self.assertIn("Within the 15 min margin", render.render_refresh_reason(conn, 900))
         self.assertIn("Within the 15 min margin", render.render_refresh_reason(conn, 900, "en"))
-        self.assertIn("Dentro da margem", render.render_refresh_reason(conn, 900, "pt"))
+        self.assertIn(i18n.translate("reason.inside_margin", "pt", margin=15),
+                      render.render_refresh_reason(conn, 900, "pt"))
 
     def test_refresh_reason_for_expired_and_apikey(self):
         now_ms = int(time.time() * 1000)
         expired = make_conn("antigravity", "AG", {
             "accessToken": "t", "refreshToken": "r", "expiresAt": now_ms - 1000,
         })
-        self.assertIn("expirad", render.render_refresh_reason(expired, 900).lower())
+        self.assertIn("expired", render.render_refresh_reason(expired, 900).lower())
         self.assertIn("expired", render.render_refresh_reason(expired, 900, "en").lower())
 
         apikey = make_conn("groq", "Groq", {"apiKey": "gsk-xxx"})
-        self.assertIn("não expira", render.render_refresh_reason(apikey, 900))
+        self.assertIn("never expires", render.render_refresh_reason(apikey, 900))
         self.assertIn("never expires", render.render_refresh_reason(apikey, 900, "en"))
-        self.assertIn("não expira", render.render_refresh_reason(apikey, 900, "pt"))
+        self.assertIn(i18n.translate("reason.api_key", "pt"), render.render_refresh_reason(apikey, 900, "pt"))
 
     def test_local_instance_reason_reports_models(self):
         """The local Ollama needs to show up as local, with the models it serves."""
         local = make_conn("openai-compatible-chat-ollama-local", "Ollama Local Host", {
-            "apiKey": "fachada",
+            "apiKey": "placeholder",
             "baseUrl": "http://localhost:11434/v1",
             "discoveredModels": ["llama3.2:3b", "qwen2.5-coder:7b"],
         })
         self.assertTrue(local.is_local)
-        self.assertIn("2 modelo(s)", render.render_refresh_reason(local, 900))
+        self.assertIn("2 model(s)", render.render_refresh_reason(local, 900))
         self.assertIn("2 model(s)", render.render_refresh_reason(local, 900, "en"))
 
     def test_unreachable_local_instance_is_reported(self):
@@ -128,8 +130,10 @@ class TestRenderHelpers(unittest.TestCase):
             "apiKey": "k", "baseUrl": "http://localhost:11434/v1",
             "testStatus": "unreachable",
         })
-        self.assertIn("não respondeu", render.render_refresh_reason(local, 900))
+        self.assertIn("did not answer", render.render_refresh_reason(local, 900))
         self.assertIn("did not answer", render.render_refresh_reason(local, 900, "en"))
+        self.assertIn(i18n.translate("reason.local_unreachable", "pt"),
+                      render.render_refresh_reason(local, 900, "pt"))
 
     def test_an_empty_catalog_is_not_called_unreachable(self):
         local = make_conn("ollama-local", "Ollama Local", {
@@ -137,8 +141,8 @@ class TestRenderHelpers(unittest.TestCase):
             "testStatus": "active", "discoveredModels": [],
         })
         sentence = render.render_refresh_reason(local, 900)
-        self.assertNotIn("não respondeu", sentence)
-        self.assertIn("nenhum modelo instalado", sentence)
+        self.assertNotIn("did not answer", sentence)
+        self.assertIn("no model installed", sentence)
         self.assertIn("no model installed", render.render_refresh_reason(local, 900, "en"))
 
 
@@ -158,7 +162,7 @@ class TestDashboardMarkup(unittest.TestCase):
                   "lastRunAt": "2026-09-12T13:46:53Z", "nextRunAt": "2026-09-12T13:51:53Z",
                   "lastResult": {"totalInspected": 7, "refreshedCount": 0, "durationMs": 5}},
             gateway={"url": "http://9rtk-router:20128", "online": True, "statusCode": 200,
-                     "latencyMs": 9, "dbSummary": "Operacional (7 conexoes, 5 combos)"},
+                     "latencyMs": 9, "dbSummary": "Operational (7 connections, 5 combos)"},
             db_path="/app/data/db/data.sqlite",
             router_url="http://9rtk-router:20128",
             current_user="admin",
@@ -173,7 +177,7 @@ class TestDashboardMarkup(unittest.TestCase):
         self.assertIn("bootstrap-icons", page)
         self.assertIn('class="bi bi-', page)
         found = EMOJI_PATTERN.findall(page)
-        self.assertEqual(found, [], f"emojis encontrados na interface: {found}")
+        self.assertEqual(found, [], f"emojis found in the interface: {found}")
 
     def test_page_loads_bootstrap_and_jquery(self):
         page = self._page()
@@ -207,25 +211,26 @@ class TestDashboardMarkup(unittest.TestCase):
         self.assertIn('action="/actions/test-gateway"', page)
 
     def test_security_banner_appears_only_with_default_password(self):
-        self.assertIn("Atenção de segurança", self._page(is_default_password=True))
-        self.assertNotIn("Atenção de segurança", self._page(is_default_password=False))
-        self.assertIn("Security warning", self._page(is_default_password=True, lang="en"))
+        self.assertIn("Security warning", self._page(is_default_password=True))
+        self.assertNotIn("Security warning", self._page(is_default_password=False))
+        self.assertIn(i18n.translate("security.title", "pt"), self._page(is_default_password=True, lang="pt"))
 
-    def test_default_language_is_portuguese_with_en_and_es_available(self):
+    def test_default_language_is_english_with_pt_and_es_available(self):
         page = self._page()
-        self.assertIn('lang="pt"', page)
-        self.assertIn("Conexões monitoradas", page)
+        self.assertIn('lang="en"', page)
+        self.assertIn("Monitored connections", page)
         self.assertIn("flag-icons", page)
         for flag in ("fi-br", "fi-us", "fi-es"):
             self.assertIn(flag, page)
 
     def test_page_renders_in_english_and_spanish(self):
         self.assertIn("Monitored connections", self._page(lang="en"))
-        self.assertIn("Conexiones monitoreadas", self._page(lang="es"))
+        self.assertIn(i18n.translate("connections.title", "es"), self._page(lang="es"))
+        self.assertIn(i18n.translate("connections.title", "pt"), self._page(lang="pt"))
 
     def test_local_connection_shows_base_url_and_models(self):
         local = make_conn("openai-compatible-chat-ollama-local", "Ollama Local Host", {
-            "apiKey": "fachada", "baseUrl": "http://localhost:11434/v1",
+            "apiKey": "placeholder", "baseUrl": "http://localhost:11434/v1",
             "discoveredModels": ["llama3.2:3b", "qwen2.5-coder:7b"],
         })
         page = self._page(connections=[local])
@@ -242,12 +247,12 @@ class TestDashboardMarkup(unittest.TestCase):
             "history": [
                 {"timestamp": "2026-09-12T13:46:53Z", "totalInspected": 7, "refreshedCount": 0,
                  "durationMs": 5, "success": False, "error": "gateway offline",
-                 "log": ["antigravity · AG: Validade proxima do fim"]},
+                 "log": ["antigravity · AG: Expiry close to the end"]},
             ],
         })
         self.assertIn("historyModal", page)
         self.assertIn("gateway offline", page)
-        self.assertIn("Validade proxima do fim", page)
+        self.assertIn("Expiry close to the end", page)
         self.assertIn("accordion", page)
 
     def test_cron_failure_is_flagged_on_the_card(self):
@@ -273,8 +278,8 @@ class TestDashboardMarkup(unittest.TestCase):
 
     def test_empty_state_renders(self):
         page = self._page(connections=[], combos=[])
-        self.assertIn("Nenhuma conexão registrada", page)
-        self.assertIn("Nenhum combo de fallback", page)
+        self.assertIn("No connection registered", page)
+        self.assertIn("No fallback combo", page)
         page_en = self._page(connections=[], combos=[], lang="en")
         self.assertIn("No connection registered", page_en)
         self.assertIn("No fallback combo", page_en)
@@ -304,14 +309,14 @@ class TestDashboardOverHttp(unittest.TestCase):
 
         cls.settings = Settings(
             db_path=cls.db_path, web_host="127.0.0.1", web_port=19293,
-            dashboard_user="admin", dashboard_password="senha-forte",
+            dashboard_user="admin", dashboard_password="strong-password",
             dashboard_auth_from_env=True,
         )
         cls.server = web_server.start_web_server(
             "127.0.0.1", 19293, cls.db_path, router_url="", settings=cls.settings
         )
         time.sleep(0.3)
-        cls.auth = base64.b64encode(b"admin:senha-forte").decode()
+        cls.auth = base64.b64encode(b"admin:strong-password").decode()
 
     @classmethod
     def tearDownClass(cls):
@@ -341,9 +346,9 @@ class TestDashboardOverHttp(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 401)
 
     def test_flash_message_is_rendered_from_the_query_string(self):
-        with self._get("/?notice=Ciclo+executado&tone=success") as resp:
+        with self._get("/?notice=Cycle+ran&tone=success") as resp:
             body = resp.read().decode("utf-8")
-        self.assertIn("Ciclo executado", body)
+        self.assertIn("Cycle ran", body)
         self.assertIn("alert-success", body)
 
     def test_api_status_no_longer_allows_any_origin(self):

@@ -30,10 +30,10 @@ class MissingHostHome(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         # The home folder of the process, with a credential: it is the one that cannot be read.
-        self.process_home = os.path.join(self.tmp.name, "casa-do-processo")
+        self.process_home = os.path.join(self.tmp.name, "process-home")
         write_json(os.path.join(self.process_home, ".codex", "auth.json"),
-                   {"tokens": {"access_token": "fake-access-da-casa"}})
-        self.missing_path = os.path.join(self.tmp.name, "host-que-nao-foi-montado")
+                   {"tokens": {"access_token": "fake-access-home"}})
+        self.missing_path = os.path.join(self.tmp.name, "host-that-was-not-mounted")
         self.db = os.path.join(self.tmp.name, "data.sqlite")
         env = patch.dict(os.environ, {"HOME": self.process_home, "HOST_HOME": self.missing_path})
         env.start()
@@ -41,8 +41,8 @@ class MissingHostHome(unittest.TestCase):
         os.environ.pop("ANTIGRAVITY_TOKEN_PATH", None)
 
     def test_the_process_home_is_not_used_instead(self):
-        for origin, engine in (("argumento", lambda: HostDiscoveryEngine(host_home=self.missing_path)),
-                              ("ambiente", HostDiscoveryEngine)):
+        for origin, engine in (("argument", lambda: HostDiscoveryEngine(host_home=self.missing_path)),
+                              ("environment", HostDiscoveryEngine)):
             with self.subTest(origin=origin):
                 discovery = engine()
                 self.assertEqual(discovery.host_home, self.missing_path)
@@ -50,7 +50,7 @@ class MissingHostHome(unittest.TestCase):
 
     def test_an_existing_host_home_is_read(self):
         discovery = HostDiscoveryEngine(host_home=self.process_home)
-        self.assertEqual(discovery.discover_codex_openai()["accessToken"], "fake-access-da-casa")
+        self.assertEqual(discovery.discover_codex_openai()["accessToken"], "fake-access-home")
 
     def test_the_fixed_container_path_is_left_out(self):
         saml_settings = Settings.from_env(env_file="")
@@ -58,15 +58,15 @@ class MissingHostHome(unittest.TestCase):
         self.assertNotIn(FIXED_PATH, saml_settings.credential_paths)
 
     def test_a_credential_file_named_explicitly_is_still_read(self):
-        pointed_path = os.path.join(self.tmp.name, "indicado.json")
-        write_json(pointed_path, {"access_token": "fake-indicado", "refresh_token": "fake-indicado-r"})
+        pointed_path = os.path.join(self.tmp.name, "pointed.json")
+        write_json(pointed_path, {"access_token": "fake-pointed", "refresh_token": "fake-pointed-r"})
         with patch.dict(os.environ, {"ANTIGRAVITY_TOKEN_PATH": pointed_path}):
             saml_settings = Settings.from_env(env_file="")
         provider = GoogleProvider(
             credential_paths=saml_settings.credential_paths,
             discovery=HostDiscoveryEngine(host_home=saml_settings.host_home, extra_paths=saml_settings.credential_paths),
         )
-        self.assertEqual(provider.read_local_credential()["access_token"], "fake-indicado")
+        self.assertEqual(provider.read_local_credential()["access_token"], "fake-pointed")
 
     def test_the_engine_says_why(self):
         with patch("nine_rtksync.daemon.log_msg") as record:

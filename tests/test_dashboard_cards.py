@@ -73,11 +73,11 @@ class TheSixCards(unittest.TestCase):
     def test_page_order_matches_the_agreed_order(self):
         html = page("pt")
         positions = [html.find(card_header(c, "pt")) for c in CARD_ORDER]
-        self.assertNotIn(-1, positions, "algum cartão não foi desenhado")
+        self.assertNotIn(-1, positions, "some card was not drawn")
         self.assertEqual(
             positions,
             sorted(positions),
-            "a ordem dos cartões saiu trocada: "
+            "the cards came out in the wrong order: "
             + ", ".join(f"{c}@{p}" for c, p in zip(CARD_ORDER, positions)),
         )
 
@@ -139,7 +139,7 @@ class RegisteredModels(unittest.TestCase):
                 return False
 
         body = json.dumps(payload if payload is not None else self.CATALOG).encode()
-        return fetch_gateway_models("http://gw:20128", "chave", opener=lambda *a, **k: FakeHttpResponse(body))
+        return fetch_gateway_models("http://gw:20128", "key", opener=lambda *a, **k: FakeHttpResponse(body))
 
     def test_combos_are_not_listed_in_the_model_catalog(self):
         """It already has its own card: counting it here would make the count lie."""
@@ -156,7 +156,7 @@ class RegisteredModels(unittest.TestCase):
         def refusal(*a, **k):
             raise OSError("connection refused")
 
-        state, entries = fetch_gateway_models("http://gw:20128", "chave", opener=refusal)
+        state, entries = fetch_gateway_models("http://gw:20128", "key", opener=refusal)
         self.assertEqual((state, entries), ("unreachable", []))
 
     def test_a_model_inherits_status_from_its_connection(self):
@@ -192,8 +192,8 @@ class RegisteredModels(unittest.TestCase):
         """
         html = render.render_models_table(self.catalog(25), "pt")
         self.assertEqual(html.count('<div class="modal fade"'), 10,
-                         "a primeira página desenha dez linhas, e só")
-        self.assertIn("page_models=2", html, "a barra leva à página seguinte")
+                         "the first page draws ten rows, and no more")
+        self.assertIn("page_models=2", html, "the bar leads to the next page")
 
     def test_last_catalog_page_holds_the_rest(self):
         html = render.render_models_table(self.catalog(25), "pt",
@@ -205,11 +205,11 @@ class NoSecretOnScreen(unittest.TestCase):
     """Token material must not reach the page through any of the new cards."""
 
     def test_virtual_key_token_is_never_rendered(self):
-        secret = "sk-SEGREDO-QUE-NAO-PODE-VAZAR"
+        secret = "sk-SECRET-THAT-MUST-NOT-LEAK"
         # Even if someone passes the whole database row, including the `key` column that
         # get_all_api_keys does not read, none of it reaches the HTML.
         key = VirtualKeyRecord.from_row(
-            {"id": "uuid-1", "name": "ponte", "key": secret, "isActive": True}
+            {"id": "uuid-1", "name": "bridge", "key": secret, "isActive": True}
         )
         html = render.render_keys_table([key], "pt")
         self.assertNotIn(secret, html)

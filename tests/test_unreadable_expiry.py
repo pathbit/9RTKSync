@@ -17,7 +17,7 @@ def key(**data):
 
 class UnreadableExpiry(unittest.TestCase):
     def test_a_connection_with_an_unreadable_expiry_has_its_own_state(self):
-        self.assertEqual(oauth(expiresAt="amanhã").health_status, "unknown_expiry")
+        self.assertEqual(oauth(expiresAt="tomorrow").health_status, "unknown_expiry")
 
     def test_a_connection_with_no_expiry_is_still_no_expiry(self):
         self.assertEqual(oauth().health_status, "no_expiration")
@@ -27,13 +27,13 @@ class UnreadableExpiry(unittest.TestCase):
         self.assertEqual(key().health_status, "no_expiration")
 
     def test_the_screen_says_so(self):
-        for screen in (render_connections_table([oauth(expiresAt="amanhã")], 900, "en"),
+        for screen in (render_connections_table([oauth(expiresAt="tomorrow")], 900, "en"),
                      render_keys_table([key(expiresAt="31/12")], "en")):
             self.assertIn("Unreadable expiry", screen)
             self.assertNotIn("No expiry", screen)
 
     def test_the_diagnosis_does_not_say_none_is_recorded(self):
-        self.assertIn("cannot be read", render_refresh_reason(oauth(expiresAt="amanhã"), 900, "en"))
+        self.assertIn("cannot be read", render_refresh_reason(oauth(expiresAt="tomorrow"), 900, "en"))
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 """The key that reads the model catalogue has to be a key that can be sent.
 
-Measured on one of the gateway rewrites: keys created in the gateway's own panel
+Measured on one of the gateway rewrites: keys created in the gateway's own dashboard
 are stored only as a hash (a NUL byte followed by ``argon2id:``; another variant
 stores ``sha256:...``). The synchronizer sent that text as the bearer, the
-gateway answered 400 and the panel said the gateway had not answered.
+gateway answered 400 and the dashboard said the gateway had not answered.
 
 Every secret in this file is fake.
 """

@@ -126,16 +126,16 @@ parser.add_argument(
     "--until",
     metavar="ISO8601",
     default=None,
-    help="congela a medicao: ignora tudo com timestamp posterior a este instante. "
-         "Precisa de fuso, por exemplo 2026-09-12T22:00:00Z. Sem ele a medicao "
-         "varre o historico inteiro e muda a cada nova sessao.",
+    help="freezes the measurement: ignores everything timestamped after this instant. "
+         "Needs a time zone, for example 2026-09-12T22:00:00Z. Without it the measurement "
+         "scans the whole history and changes with every new session.",
 )
 parser.add_argument(
     "--since",
     metavar="ISO8601",
     default=None,
-    help="limite inferior da janela, mesmo formato do --until. Com os dois, a "
-         "medicao cobre so o periodo pedido -- e o recorte que calibra C_window.",
+    help="lower bound of the window, same format as --until. With both, the "
+         "measurement covers only the requested period -- the cut that calibrates C_window.",
 )
 args = parser.parse_args()
 cutoff = parse_cutoff(args.until) if args.until else None
@@ -165,25 +165,25 @@ for session_path in glob.glob(os.path.join(HISTORY_ROOT, "**", "*.jsonl"), recur
     grand_turns += count
     grand_lines += lines_kept
 
-print(f"recorte (--since)                           : {args.since or 'nenhum (desde o inicio)'}")
-print(f"recorte (--until)                           : {args.until or 'nenhum (corpus vivo)'}")
-print(f"sessoes analisadas                         : {len(request_rates)}")
-print(f"linhas assistant com usage (antes do dedup) : {grand_lines}")
-print(f"turnos unicos (dedup por message.id)        : {grand_turns}")
+print(f"window start (--since)                      : {args.since or 'none (from the beginning)'}")
+print(f"window end (--until)                        : {args.until or 'none (living corpus)'}")
+print(f"sessions analyzed                           : {len(request_rates)}")
+print(f"assistant lines with usage (before dedup)   : {grand_lines}")
+print(f"unique turns (dedup by message.id)          : {grand_turns}")
 inflation = f"{grand_lines / grand_turns:.2f}x" if grand_turns else "n/a"
-print(f"inflacao de contar linha em vez de id       : {inflation}")
-print(f"T_in  entrada que conta p/ ITPM  mediana    : {statistics.median(billable_input):.0f}")
-print(f"T_in  entrada que conta p/ ITPM  p90        : {percentile(billable_input, 0.90):.0f}")
-print(f"T_out saida                      mediana    : {statistics.median(output_tokens):.0f}")
-print(f"T_out saida                      p90        : {percentile(output_tokens, 0.90):.0f}")
-print(f"T_cache leitura de cache         mediana    : {statistics.median(cached_input):.0f}")
-print(f"T_tot entrada total (conta+cache) mediana   : {statistics.median(total_input):.0f}")
-print(f"T_tot entrada total (conta+cache) p90       : {percentile(total_input, 0.90):.0f}")
-print(f"R_h   requisicoes por hora ativa mediana    : {statistics.median(request_rates):.0f}")
-print(f"R_h   requisicoes por hora ativa p90        : {percentile(request_rates, 0.90):.0f}")
+print(f"inflation from counting lines, not ids      : {inflation}")
+print(f"T_in  input counted for ITPM     median     : {statistics.median(billable_input):.0f}")
+print(f"T_in  input counted for ITPM     p90        : {percentile(billable_input, 0.90):.0f}")
+print(f"T_out output                     median     : {statistics.median(output_tokens):.0f}")
+print(f"T_out output                     p90        : {percentile(output_tokens, 0.90):.0f}")
+print(f"T_cache cache read               median     : {statistics.median(cached_input):.0f}")
+print(f"T_tot total input (counted+cache) median    : {statistics.median(total_input):.0f}")
+print(f"T_tot total input (counted+cache) p90       : {percentile(total_input, 0.90):.0f}")
+print(f"R_h   requests per active hour   median     : {statistics.median(request_rates):.0f}")
+print(f"R_h   requests per active hour   p90        : {percentile(request_rates, 0.90):.0f}")
 total_all = grand_billable + grand_output + grand_cached
-print(f"fracao de leitura de cache no total         : {grand_cached / total_all * 100:.1f}%")
-print(f"razao entrada total / entrada que conta     : "
+print(f"cache read share of total                   : {grand_cached / total_all * 100:.1f}%")
+print(f"total input / counted input ratio           : "
       f"{statistics.median(total_input) / statistics.median(billable_input):.1f}x")
 
 # Concurrency: how many sessions overlap in time. On a single-operator machine
@@ -197,13 +197,13 @@ open_sessions = peak = 0
 for _, delta in events:
     open_sessions += delta
     peak = max(peak, open_sessions)
-print(f"pico de sessoes simultaneas                 : {peak}")
+print(f"peak concurrent sessions                    : {peak}")
 
 # Raw sum of the period -- this, not the median, is what calibrates C_window:
 # cut out the workday with --since/--until, read the fraction p consumed on the
 # vendor's usage screen and take C_window ~= GRAND TOTAL / p.
 print()
-print(f"TOTAL GERAL entrada total (conta+cache)     : {grand_billable + grand_cached}")
-print(f"TOTAL GERAL saida                           : {grand_output}")
-print(f"TOTAL GERAL token total do periodo          : "
+print(f"GRAND TOTAL total input (counted+cache)     : {grand_billable + grand_cached}")
+print(f"GRAND TOTAL output                          : {grand_output}")
+print(f"GRAND TOTAL total tokens in the period      : "
       f"{grand_billable + grand_cached + grand_output}")

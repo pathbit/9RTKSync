@@ -31,12 +31,12 @@ class EveryPageHasAnIcon(unittest.TestCase):
         """Duplicating the SVG on each page is how the two copies drift apart."""
         self.assertIsNotNone(
             re.search(r"^FAVICON = ", self.source, re.M),
-            "o ícone tem de ser uma constante no topo do módulo",
+            "the icon has to be a constant at the top of the module",
         )
         self.assertEqual(
             self.source.count("data:image/svg+xml"),
             1,
-            "o SVG do ícone aparece mais de uma vez: é assim que as cópias divergem",
+            "the icon SVG appears more than once: that is how copies drift apart",
         )
 
     def test_every_served_document_declares_the_icon(self):
@@ -46,15 +46,15 @@ class EveryPageHasAnIcon(unittest.TestCase):
         self.assertEqual(
             icons,
             heads,
-            f"{heads} documentos servidos e {icons} declarações de ícone: "
-            "a aba de algum deles fica com o ícone genérico",
+            f"{heads} documents served and {icons} icon declarations: "
+            "the tab of one of them is left with the generic icon",
         )
 
     def test_the_icon_needs_no_request(self):
         """An href to a file would be fetched, and /favicon.ico answers 401."""
         self.assertTrue(
             render.FAVICON.startswith("data:"),
-            "o ícone precisa ser data URI: qualquer URL seria buscada e levaria 401",
+            "the icon has to be a data URI: any URL would be fetched and get a 401",
         )
 
 

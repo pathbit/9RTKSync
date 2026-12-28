@@ -56,25 +56,25 @@ def smallest_tier(rpm, itpm, otpm):
     for name, tier in API_TIERS.items():
         if rpm <= tier["rpm"] and itpm <= tier["itpm"] and otpm <= tier["otpm"]:
             return name
-    return "acima de Scale"
+    return "above Scale"
 
 
-print("### CAMINHO DE API - teto publicado, resolve numericamente")
+print("### API PATH - published cap, solved numerically")
 for label, profile in PROFILES.items():
-    print(f"\nperfil {label}: R_h={profile['rate_per_hour']} req/h, "
+    print(f"\nprofile {label}: R_h={profile['rate_per_hour']} req/h, "
           f"T_in={profile['billable_input']} tok/req, T_out={profile['output']} tok/req, "
-          f"folga={SLACK:.0%}")
-    print(f"{'devs':>5} {'c':>5} {'U_sim':>6} {'RPM':>7} {'ITPM':>10} {'OTPM':>9}  tier minimo")
+          f"slack={SLACK:.0%}")
+    print(f"{'devs':>5} {'c':>5} {'U_sim':>6} {'RPM':>7} {'ITPM':>10} {'OTPM':>9}  minimum tier")
     for size in TEAM_SIZES:
         for factor in CONCURRENCY:
             simultaneous, rpm, itpm, otpm = burst_demand(size, factor, profile)
             print(f"{size:>5} {factor:>5.1f} {simultaneous:>6.1f} {rpm:>7.0f} "
                   f"{itpm:>10,.0f} {otpm:>9,.0f}  {smallest_tier(rpm, itpm, otpm)}")
 
-print("\n\n### CAMINHO DE ASSINATURA (9Router) - C_janela e [A MEDIR]")
-print("A unidade aqui e TOKEN TOTAL (entrada cacheada inclusa): o medidor da")
-print("assinatura nao publica o que conta, e a calibracao de Settings > Usage")
-print("so pode ser feita contra o total trafegado.\n")
+print("\n\n### SUBSCRIPTION PATH (9Router) - C_window is [TO MEASURE]")
+print("The unit here is TOTAL TOKENS (cached input included): the subscription")
+print("meter does not publish what it counts, and calibration in Settings > Usage")
+print("can only be done against the total traffic.\n")
 print("D_total = U_sim * R_h * (T_tot + T_out) * W_h * (1 + F)")
 for label, profile in PROFILES.items():
     for size in TEAM_SIZES:
@@ -83,11 +83,11 @@ for label, profile in PROFILES.items():
         demand = (simultaneous * profile["rate_per_hour"]
                   * (profile["total_input"] + profile["output"])
                   * WINDOW_HOURS * (1 + SLACK))
-        print(f"perfil {label:>7} | {size:>2} devs | c=0.6 | U_sim={simultaneous:4.1f} | "
-              f"W={WINDOW_HOURS}h | D = {demand:,.0f} tokens -> L = ceil(D / C_janela)")
+        print(f"profile {label:>7} | {size:>2} devs | c=0.6 | U_sim={simultaneous:4.1f} | "
+              f"W={WINDOW_HOURS}h | D = {demand:,.0f} tokens -> L = ceil(D / C_window)")
 
-print("\n\n### folga da rajada contra UMA licenca de API no tier Start (1000 rpm)")
+print("\n\n### burst headroom against ONE API license at the Start tier (1000 rpm)")
 for size in TEAM_SIZES:
     _, rpm, _, _ = burst_demand(size, 0.6, PROFILES["median"])
-    print(f"{size:>2} devs, c=0.6 -> pico exigido {rpm:6.0f} rpm; "
-          f"Start cobre {math.floor(1000 / rpm)}x a demanda")
+    print(f"{size:>2} devs, c=0.6 -> required peak {rpm:6.0f} rpm; "
+          f"Start covers {math.floor(1000 / rpm)}x the demand")

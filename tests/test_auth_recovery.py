@@ -29,46 +29,46 @@ class TestVerifyCredentials(unittest.TestCase):
         self.assertTrue(verify_credentials("admin", "pathbit", stored=None, **FACTORY))
 
     def test_wrong_factory_password_is_rejected(self):
-        self.assertFalse(verify_credentials("admin", "errada", stored=None, **FACTORY))
+        self.assertFalse(verify_credentials("admin", "wrong", stored=None, **FACTORY))
 
     def test_stored_credentials_replace_the_factory_ones(self):
-        stored = ("operador", "senha-nova")
-        self.assertTrue(verify_credentials("operador", "senha-nova", stored=stored, **FACTORY))
+        stored = ("operator", "new-password")
+        self.assertTrue(verify_credentials("operator", "new-password", stored=stored, **FACTORY))
         # After the change, the factory password no longer works.
         self.assertFalse(verify_credentials("admin", "pathbit", stored=stored, **FACTORY))
 
     def test_recovery_hash_always_works_for_admin(self):
-        stored = ("operador", "senha-esquecida")
-        recovery = derive_recovery_hash("segredo")
+        stored = ("operator", "forgotten-password")
+        recovery = derive_recovery_hash("secret")
         self.assertTrue(
             verify_credentials("admin", recovery, stored=stored, recovery_hash=recovery, **FACTORY)
         )
 
     def test_recovery_hash_works_even_before_any_password_change(self):
-        recovery = derive_recovery_hash("segredo")
+        recovery = derive_recovery_hash("secret")
         self.assertTrue(
             verify_credentials("admin", recovery, stored=None, recovery_hash=recovery, **FACTORY)
         )
 
     def test_recovery_hash_only_works_for_the_admin_user(self):
-        recovery = derive_recovery_hash("segredo")
+        recovery = derive_recovery_hash("secret")
         self.assertFalse(
             verify_credentials(
-                "operador", recovery, stored=None, recovery_hash=recovery, **FACTORY
+                "operator", recovery, stored=None, recovery_hash=recovery, **FACTORY
             )
         )
 
     def test_everything_else_is_invalid(self):
-        stored = ("operador", "senha-nova")
-        recovery = derive_recovery_hash("segredo")
+        stored = ("operator", "new-password")
+        recovery = derive_recovery_hash("secret")
         for user, password in [
             ("admin", "pathbit"),
             ("admin", "chute"),
-            ("operador", "chute"),
-            ("outro", "senha-nova"),
+            ("operator", "chute"),
+            ("other", "new-password"),
             ("", ""),
             ("admin", ""),
-            ("", "senha-nova"),
+            ("", "new-password"),
         ]:
             with self.subTest(user=user, password=password):
                 self.assertFalse(
@@ -98,8 +98,8 @@ class TestRecoveryHashStorage(unittest.TestCase):
         self.tmp_dir.cleanup()
 
     def test_env_hash_wins(self):
-        with unittest.mock.patch.dict(os.environ, {"DASHBOARD_RECOVERY_HASH": "do-ambiente"}, clear=True):
-            self.assertEqual(resolve_recovery_hash(self.recovery_file), "do-ambiente")
+        with unittest.mock.patch.dict(os.environ, {"DASHBOARD_RECOVERY_HASH": "from-env"}, clear=True):
+            self.assertEqual(resolve_recovery_hash(self.recovery_file), "from-env")
 
     def test_generated_hash_is_persisted_and_reused(self):
         with unittest.mock.patch.dict(os.environ, {}, clear=True):
@@ -119,22 +119,22 @@ class TestRecoveryHashStorage(unittest.TestCase):
 
     def test_unwritable_path_still_returns_a_hash(self):
         with unittest.mock.patch.dict(os.environ, {}, clear=True):
-            value, generated = ensure_recovery_hash("/proc/nao-pode/recovery")
+            value, generated = ensure_recovery_hash("/proc/not-allowed/recovery")
         self.assertTrue(value)
         self.assertTrue(generated)
 
     def test_read_stored_credentials_handles_missing_and_corrupt_files(self):
         self.assertIsNone(read_stored_credentials(""))
-        self.assertIsNone(read_stored_credentials(os.path.join(self.tmp_dir.name, "nao-existe")))
+        self.assertIsNone(read_stored_credentials(os.path.join(self.tmp_dir.name, "does-not-exist")))
 
-        corrupt = os.path.join(self.tmp_dir.name, "corrupto.json")
+        corrupt = os.path.join(self.tmp_dir.name, "corrupt.json")
         with open(corrupt, "w", encoding="utf-8") as f:
-            f.write("{nao e json")
+            f.write("{not json")
         self.assertIsNone(read_stored_credentials(corrupt))
 
-        incomplete = os.path.join(self.tmp_dir.name, "incompleto.json")
+        incomplete = os.path.join(self.tmp_dir.name, "incomplete.json")
         with open(incomplete, "w", encoding="utf-8") as f:
-            json.dump({"user": "só-usuario"}, f)
+            json.dump({"user": "user-only"}, f)
         self.assertIsNone(read_stored_credentials(incomplete))
 
 
@@ -166,8 +166,8 @@ class TestSettingsAuthIntegration(unittest.TestCase):
             self.assertTrue(settings.verify_credentials("admin", recovery))
 
             # 2. The operator changes the password on the screen.
-            self.assertTrue(settings.update_auth_credentials("operador", "Minha-Senha1"))
-            self.assertTrue(settings.verify_credentials("operador", "Minha-Senha1"))
+            self.assertTrue(settings.update_auth_credentials("operator", "My-Password1"))
+            self.assertTrue(settings.verify_credentials("operator", "My-Password1"))
             self.assertFalse(settings.verify_credentials("admin", "pathbit"))
 
             # 3. Forgot the password: signs in with admin + recovery hash.
@@ -176,21 +176,21 @@ class TestSettingsAuthIntegration(unittest.TestCase):
 
             # 4. Any other combination is still invalid.
             self.assertFalse(settings.verify_credentials("admin", "chute"))
-            self.assertFalse(settings.verify_credentials("operador", recovery))
+            self.assertFalse(settings.verify_credentials("operator", recovery))
 
     def test_recovery_hash_can_be_pinned_by_environment(self):
-        settings, base = self._settings(DASHBOARD_RECOVERY_HASH="hash-fixo-do-container")
+        settings, base = self._settings(DASHBOARD_RECOVERY_HASH="fixed-container-hash")
         with unittest.mock.patch.dict(os.environ, base, clear=True):
-            settings.update_auth_credentials("operador", "Minha-Senha1")
-            self.assertTrue(settings.verify_credentials("admin", "hash-fixo-do-container"))
+            settings.update_auth_credentials("operator", "My-Password1")
+            self.assertTrue(settings.verify_credentials("admin", "fixed-container-hash"))
 
     def test_env_authoritative_mode_ignores_the_saved_file(self):
-        settings, base = self._settings(DASHBOARD_PASSWORD="do-ambiente")
+        settings, base = self._settings(DASHBOARD_PASSWORD="from-env")
         with unittest.mock.patch.dict(os.environ, base, clear=True):
             # The screen cannot override the environment.
-            self.assertFalse(settings.update_auth_credentials("da-tela", "da-tela"))
-            self.assertTrue(settings.verify_credentials("admin", "do-ambiente"))
-            self.assertFalse(settings.verify_credentials("da-tela", "da-tela"))
+            self.assertFalse(settings.update_auth_credentials("from-screen", "from-screen"))
+            self.assertTrue(settings.verify_credentials("admin", "from-env"))
+            self.assertFalse(settings.verify_credentials("from-screen", "from-screen"))
 
 
 if __name__ == "__main__":
@@ -223,7 +223,7 @@ class TestRecoveryHashIsNeverLogged(unittest.TestCase):
             self.assertTrue(value)
 
             collector = LogCollector()
-            logger = logging.getLogger("teste.recuperacao")
+            logger = logging.getLogger("test.recovery")
             logger.addHandler(collector)
             logger.setLevel(logging.INFO)
             self.addCleanup(logger.removeHandler, collector)
@@ -236,8 +236,8 @@ class TestRecoveryHashIsNeverLogged(unittest.TestCase):
             )
 
             output = "\n".join(collector.messages)
-            self.assertNotIn(value, output, "o valor da credencial nunca pode aparecer no log")
-            self.assertIn(file_path, output, "o log precisa dizer onde ler o valor")
+            self.assertNotIn(value, output, "the credential value must never show up in the log")
+            self.assertIn(file_path, output, "the log has to say where to read the value")
 
     def test_the_cli_passes_the_path_and_not_the_hash(self):
         """Guards against someone replacing the log argument with the value itself."""
@@ -262,12 +262,12 @@ class TestRecoveryHashIsNeverLogged(unittest.TestCase):
                  unittest.mock.patch.object(nine_rtksync_cli, "run_daemon", lambda *args: None):
                 nine_rtksync_cli.main()
 
-        self.assertEqual(len(call_log), 1, "a credencial gerada tem de ser anunciada")
+        self.assertEqual(len(call_log), 1, "the generated credential has to be announced")
         for args in call_log:
             for argument in args[1:]:
                 # 64 hex characters is the shape of the recovery hash.
                 text = str(argument)
                 self.assertFalse(
                     len(text) == 64 and all(c in "0123456789abcdef" for c in text),
-                    f"o CLI passou um valor com forma de credencial para o log: {text[:8]}...",
+                    f"the CLI passed a credential-shaped value to the log: {text[:8]}...",
                 )

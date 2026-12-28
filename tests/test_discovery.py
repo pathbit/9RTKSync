@@ -137,7 +137,7 @@ class TestDiscoveryEngine(unittest.TestCase):
             LocalProvider, "discover_models", return_value=(["llama3.2:3b", "qwen2.5:7b"], "")
         ):
             renewed, data, msgs = lp.check_and_refresh(conn_ollama)
-        self.assertFalse(renewed, "sondagem local nao pode contar como renovacao no ciclo")
+        self.assertFalse(renewed, "a local probe must not count as a renewal in the cycle")
         self.assertIsNotNone(data)
         self.assertEqual(data["testStatus"], "active")
         self.assertEqual(data["discoveredModels"], ["llama3.2:3b", "qwen2.5:7b"])

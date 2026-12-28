@@ -49,7 +49,7 @@ class TestDocumentedPortsMatch(unittest.TestCase):
         actual = set()
         for c in composes():
             actual |= port_mappings(c)
-        self.assertTrue(actual, "nenhum mapeamento de porta encontrado nos composes")
+        self.assertTrue(actual, "no port mapping found in the compose files")
 
         mismatched = []
         for doc in documentation():
@@ -57,12 +57,12 @@ class TestDocumentedPortsMatch(unittest.TestCase):
                 if (host, internal_port) not in actual:
                     mismatched.append(
                         f"{os.path.relpath(doc, ROOT)}: {host}:{internal_port} "
-                        f"não corresponde a nenhum compose deste repositório"
+                        f"matches no compose file in this repository"
                     )
         self.assertEqual(
             mismatched,
             [],
-            "documentação e compose discordam:\n  " + "\n  ".join(mismatched),
+            "documentation and compose disagree:\n  " + "\n  ".join(mismatched),
         )
 
 

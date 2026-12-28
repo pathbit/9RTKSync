@@ -8,6 +8,7 @@ from .daemon import SyncEngine, run_daemon
 from .identity import GATEWAY_NAME, PRODUCT_NAME
 from .gateway import db_permission_error, db_is_usable, get_all_combos, get_all_connections
 from .logs import setup_logging
+from .prefs import settle_language
 
 
 # The marker says whether there is something to do: an account nobody has checked
@@ -217,6 +218,9 @@ def main():
         print_status_table(settings)
         return
 
+    # Before anything writes to the data folder or opens the preference database.
+    record_language = settle_language(
+        settings.get_prefs_path(), settings.get_recovery_file_path(), settings.get_auth_file_path())
     recovery_ready = announce_recovery(settings, logger)
 
     if args.once:
@@ -233,7 +237,8 @@ def main():
         return
 
     # Daemon mode (default)
-    pending_request = None if recovery_ready else (lambda: announce_recovery(settings, logger))
+    pending_request = None if recovery_ready else (
+        lambda: record_language() and announce_recovery(settings, logger))
     run_daemon(settings, pending_request)
 
 

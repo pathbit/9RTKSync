@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 from nine_rtksync.models import ConnectionRecord
 from nine_rtksync.render import render_refresh_reason
+from nine_rtksync.i18n import translate
 
 
 def now_plus(seconds: int) -> str:
@@ -30,7 +31,7 @@ def connection(provider: str = "groq", **data) -> ConnectionRecord:
     return ConnectionRecord(
         id="c1",
         provider=provider,
-        name="Teste",
+        name="Test",
         created_at="2026-01-01",
         updated_at="2026-01-01",
         data_raw=json.dumps(data),
@@ -49,7 +50,7 @@ class TestExpiredRateLimitLock(unittest.TestCase):
         self.assertEqual(
             c.health_status,
             "active",
-            "uma trava vencida mantinha a conexao amarela para sempre",
+            "an expired lock kept the connection yellow forever",
         )
 
     def test_an_epoch_in_milliseconds_is_understood_too(self):
@@ -70,7 +71,7 @@ class TestUnprobedLocalClaimsNoHealth(unittest.TestCase):
         self.assertEqual(
             c.health_status,
             "not_checked",
-            "sem sonda nenhuma, dizer 'ativa' e alegar saude que ninguem verificou",
+            "with no probe at all, saying 'active' claims a health nobody checked",
         )
 
     def test_a_probed_local_connection_is_active(self):
@@ -99,8 +100,8 @@ class TestDashboardMatchesTheDatabase(unittest.TestCase):
             discoveredModels=[],
         )
         sentence = render_refresh_reason(c, refresh_margin=900, lang="pt")
-        self.assertNotIn("não respondeu", sentence)
-        self.assertIn("nenhum modelo", sentence)
+        self.assertNotIn(translate("reason.local_unreachable", "pt"), sentence)
+        self.assertIn(translate("reason.local_empty", "pt"), sentence)
 
     def test_an_instance_that_really_did_not_answer_still_says_so(self):
         c = connection(
@@ -108,7 +109,8 @@ class TestDashboardMatchesTheDatabase(unittest.TestCase):
             baseUrl="http://127.0.0.1:11434/v1",
             testStatus="unreachable",
         )
-        self.assertIn("não respondeu", render_refresh_reason(c, refresh_margin=900, lang="pt"))
+        self.assertIn(translate("reason.local_unreachable", "pt"),
+                      render_refresh_reason(c, refresh_margin=900, lang="pt"))
 
 
 class TestRefreshStamp(unittest.TestCase):
@@ -130,7 +132,7 @@ class TestRefreshStamp(unittest.TestCase):
         )
         con.execute(
             "INSERT INTO providerConnections VALUES (?,?,?,?,?,?)",
-            ("c1", "groq", "Teste", json.dumps({"apiKey": "gsk_x"}), "2026-01-01", "2026-01-01"),
+            ("c1", "groq", "Test", json.dumps({"apiKey": "gsk_x"}), "2026-01-01", "2026-01-01"),
         )
         con.commit()
         con.close()
@@ -156,15 +158,15 @@ class TestRefreshStamp(unittest.TestCase):
         self.assertIn(
             "lastRefreshAt",
             self.cycle(renewed=True),
-            "o painel le este campo e nenhum provider o escrevia",
+            "the dashboard reads this field and no provider wrote it",
         )
 
     def test_a_plain_probe_is_not_stamped_as_a_renewal(self):
         self.assertNotIn(
             "lastRefreshAt",
             self.cycle(renewed=False),
-            "verificar nao e renovar: carimbar aqui faria um token parado ha dias "
-            "parecer recem renovado a cada ciclo",
+            "checking is not refreshing: stamping here would make a token that has not moved "
+            "for days look freshly refreshed on every cycle",
         )
 
 

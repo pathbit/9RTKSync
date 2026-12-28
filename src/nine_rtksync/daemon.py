@@ -175,7 +175,7 @@ class SyncEngine:
             # Reporting it as an error painted the dashboard red in the first minute of use
             # and taught the operator to ignore the indicator, which is the opposite of what
             # it is for.
-            log_msg("INFO", f"Aguardando o gateway criar o banco em: {self.settings.db_path}")
+            log_msg("INFO", f"Waiting for the gateway to create the database at: {self.settings.db_path}")
             return {"success": True, "waiting_for_gateway": True,
                     "total_connections": 0, "refreshed": 0, "normalized": 0,
                     "combos_synced": 0, "details": [],

@@ -33,7 +33,7 @@ class TestHealthzResilience(unittest.TestCase):
             web_host="127.0.0.1",
             web_port=0,
             dashboard_user="admin",
-            dashboard_password="senha-de-teste",
+            dashboard_password="test-password",
         )
         cls.server = web_server.start_web_server(
             "127.0.0.1", 0, cls.db_path, router_url="", settings=cls.settings
@@ -148,7 +148,7 @@ class TestQuietHandleError(unittest.TestCase):
         self.assertEqual(self._capture(ConnectionResetError(104, "Connection reset by peer")), [])
 
     def test_real_errors_still_reach_the_default_handler(self):
-        self.assertEqual(self._capture(ValueError("falha de verdade")), [True])
+        self.assertEqual(self._capture(ValueError("real failure")), [True])
 
     def test_write_body_survives_a_broken_pipe(self):
         class ExplodingWriter:
@@ -202,7 +202,7 @@ class TestGatewayProbeCache(unittest.TestCase):
         return FakeHandler()
 
     def test_probe_result_is_cached(self):
-        handler = self._handler_with_fake_probe("http://gateway.invalido:20128")
+        handler = self._handler_with_fake_probe("http://gateway.invalid:20128")
 
         for _ in range(10):
             self.assertTrue(handler.probe_gateway())
@@ -211,12 +211,12 @@ class TestGatewayProbeCache(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
 
     def test_cache_expires_after_the_ttl(self):
-        handler = self._handler_with_fake_probe("http://gateway.invalido:20128")
+        handler = self._handler_with_fake_probe("http://gateway.invalid:20128")
         handler.probe_gateway()
 
         # Ages the cache entry beyond the TTL.
-        cached_at, cached_ok = web_server._gateway_probe_cache["http://gateway.invalido:20128"]
-        web_server._gateway_probe_cache["http://gateway.invalido:20128"] = (
+        cached_at, cached_ok = web_server._gateway_probe_cache["http://gateway.invalid:20128"]
+        web_server._gateway_probe_cache["http://gateway.invalid:20128"] = (
             cached_at - web_server.GATEWAY_PROBE_TTL_SECONDS - 1,
             cached_ok,
         )

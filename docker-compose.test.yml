@@ -28,8 +28,8 @@ services:
       - NODE_ENV=production
       # Required and with no default: a default published in an example file becomes
       # the real credential of whoever just copied and pasted it.
-      - INITIAL_PASSWORD=${INITIAL_PASSWORD:?defina INITIAL_PASSWORD no .env}
-      - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET no .env (openssl rand -hex 32)}
+      - INITIAL_PASSWORD=${INITIAL_PASSWORD:?set INITIAL_PASSWORD in .env}
+      - JWT_SECRET=${JWT_SECRET:?set JWT_SECRET in .env (openssl rand -hex 32)}
       # Sign-in and the API key are the gateway's own requireLogin and requireApiKey
       # settings, both enabled on a new volume (docs/wiki/Remote-Access.md).
     volumes:

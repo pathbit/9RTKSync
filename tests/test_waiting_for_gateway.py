@@ -23,7 +23,7 @@ from nine_rtksync.config import Settings
 class TestMissingDbIsNotAFailure(unittest.TestCase):
     def cycle_without_db(self):
         d = tempfile.mkdtemp()
-        path = os.path.join(d, "nao-criado-ainda.sqlite")
+        path = os.path.join(d, "not-created-yet.sqlite")
         self.assertFalse(os.path.exists(path))
         engine = SyncEngine(Settings(db_path=path, enable_web=False, validate_credentials=False))
         return engine.sync_all()
@@ -32,7 +32,7 @@ class TestMissingDbIsNotAFailure(unittest.TestCase):
         digest = self.cycle_without_db()
         self.assertTrue(
             digest.get("success"),
-            "banco ainda inexistente e o estado normal de uma stack recem subida",
+            "a database that does not exist yet is the normal state of a freshly started stack",
         )
 
     def test_it_says_it_is_waiting_rather_than_staying_silent(self):

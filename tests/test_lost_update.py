@@ -132,7 +132,7 @@ class TestTheRowIsWrittenOnlyWhileItIsTheOneThatWasRead(StoreCase):
         self.assertIsNone(self.stored())
 
     def test_a_read_in_another_thread_does_not_replace_the_snapshot_of_this_one(self):
-        # The panel reads the connections in its own thread while a cycle runs.
+        # The dashboard reads the connections in its own thread while a cycle runs.
         # If that read refreshed the snapshot of the cycle, the comparison would
         # pass against the new text and the gateway's write would be lost anyway.
         self.seed()
@@ -153,9 +153,9 @@ class TestTheTextIsSerializedLikeTheGatewayDoes(StoreCase):
         self.seed()
         get_all_connections(self.db_path)
 
-        update_connection_data(self.db_path, "c1", {"label": "ação", "nested": {"a": 1, "b": [1, 2]}})
+        update_connection_data(self.db_path, "c1", {"label": "naïveté", "nested": {"a": 1, "b": [1, 2]}})
 
-        self.assertEqual(self.stored()[0], '{"label":"ação","nested":{"a":1,"b":[1,2]}}')
+        self.assertEqual(self.stored()[0], '{"label":"naïveté","nested":{"a":1,"b":[1,2]}}')
 
     def test_what_did_not_change_keeps_the_bytes_the_gateway_wrote(self):
         self.seed()

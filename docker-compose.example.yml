@@ -26,8 +26,8 @@ services:
       # No fallback value: a default published in an example file becomes the real
       # password of every deployment that just copied and pasted it. Compose refuses
       # to start until both variables are set in .env.
-      - INITIAL_PASSWORD=${INITIAL_PASSWORD:?defina INITIAL_PASSWORD no .env}
-      - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET no .env (openssl rand -hex 32)}
+      - INITIAL_PASSWORD=${INITIAL_PASSWORD:?set INITIAL_PASSWORD in .env}
+      - JWT_SECRET=${JWT_SECRET:?set JWT_SECRET in .env (openssl rand -hex 32)}
       # Sign-in and the API key are the gateway's own requireLogin and requireApiKey
       # settings, both enabled on a new volume (docs/wiki/Remote-Access.md).
     volumes:

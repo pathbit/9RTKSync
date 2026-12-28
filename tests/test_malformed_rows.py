@@ -152,7 +152,7 @@ class TestAPayloadThatIsNotAnObject(RowsCase):
 
                 self.assertEqual(record.data, {})
                 self.assertEqual(record.data_raw, payload)
-                # What the panel and --status ask of every record.
+                # What the dashboard and --status ask of every record.
                 self.assertFalse(record.is_oauth)
                 self.assertFalse(record.has_api_key)
 

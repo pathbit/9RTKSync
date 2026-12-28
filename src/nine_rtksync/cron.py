@@ -16,7 +16,7 @@ def _extract_log_lines(res: Any) -> List[str]:
     nothing to do returns an empty list, and the screen shows it as such.
     """
     if not isinstance(res, dict):
-        return [f"Resultado inesperado do motor: {res!r}"]
+        return [f"Unexpected result from the engine: {res!r}"]
 
     lines: List[str] = []
     if res.get("error"):
@@ -109,7 +109,7 @@ class CronScheduler:
         start_ts = time.time()
         start_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
-        get_logger().info(f"[CRON] Ciclo disparado ({reason}). Inspecionando conexoes de contas OAuth...")
+        get_logger().info(f"[CRON] Cycle triggered ({reason}). Inspecting OAuth account connections...")
 
         try:
             res = self.sync_callback()
@@ -144,8 +144,8 @@ class CronScheduler:
                 self._update_next_run(self.interval_seconds)
 
         get_logger().info(
-            f"[CRON] Ciclo concluido em {duration_ms}ms: {total} contas avaliadas, "
-            f"{refreshed} renovadas via OAuth."
+            f"[CRON] Cycle finished in {duration_ms}ms: {total} accounts evaluated, "
+            f"{refreshed} refreshed via OAuth."
         )
         return entry
 

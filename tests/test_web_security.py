@@ -24,9 +24,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 PORT = 19294
 BASE = f"http://127.0.0.1:{PORT}"
 
-ACCESS_TOKEN = "ya29.SEGREDO-DE-ACESSO-NAO-PODE-VAZAR"
-REFRESH_TOKEN = "1//SEGREDO-DE-REFRESH-NAO-PODE-VAZAR"
-API_KEY = "sk-SEGREDO-DE-CHAVE-NAO-PODE-VAZAR"
+ACCESS_TOKEN = "ya29.ACCESS-SECRET-THAT-MUST-NOT-LEAK"
+REFRESH_TOKEN = "1//REFRESH-SECRET-THAT-MUST-NOT-LEAK"
+API_KEY = "sk-KEY-SECRET-THAT-MUST-NOT-LEAK"
 
 
 class TestWebSecurity(unittest.TestCase):
@@ -65,7 +65,7 @@ class TestWebSecurity(unittest.TestCase):
             web_host="127.0.0.1",
             web_port=PORT,
             dashboard_user="admin",
-            dashboard_password="senha-de-teste",
+            dashboard_password="test-password",
         )
         cls.server = web_server.start_web_server(
             "127.0.0.1", PORT, cls.db_path, router_url="", settings=cls.settings
@@ -79,10 +79,10 @@ class TestWebSecurity(unittest.TestCase):
         cls.tmp_dir.cleanup()
 
     def auth_header(self):
-        raw = base64.b64encode(b"admin:senha-de-teste").decode()
+        raw = base64.b64encode(b"admin:test-password").decode()
         return {"Authorization": f"Basic {raw}"}
 
-    def post(self, path, headers=None, body=b"idioma=pt"):
+    def post(self, path, headers=None, body=b"language=pt"):
         """Fires the POST without following the redirect, to inspect the response."""
         req = urllib.request.Request(f"{BASE}{path}", data=body, method="POST")
         for key, value in self.auth_header().items():
@@ -153,7 +153,7 @@ class TestWebSecurity(unittest.TestCase):
 
     def test_a_matching_origin_wins_over_an_unexpected_fetch_site(self):
         self.assertAccepted(
-            self.post("/actions/language", {"Origin": BASE, "Sec-Fetch-Site": "valor-inesperado"})
+            self.post("/actions/language", {"Origin": BASE, "Sec-Fetch-Site": "unexpected-value"})
         )
 
     # --- Secret leaks ------------------------------------------------------
@@ -190,7 +190,7 @@ class TestWebSecurity(unittest.TestCase):
         """The authentication response cannot teach the password to someone who has not signed in yet."""
         try:
             urllib.request.urlopen(f"{BASE}/", timeout=5)
-            self.fail("deveria exigir autenticacao")
+            self.fail("should require authentication")
         except urllib.error.HTTPError as e:
             self.assertEqual(e.code, 401)
             body = e.read().decode("utf-8", errors="replace").lower()
@@ -231,7 +231,7 @@ class TestSecurityHeadersOnEveryResponse(unittest.TestCase):
             web_host="127.0.0.1",
             web_port=cls.SECOND_PORT,
             dashboard_user="admin",
-            dashboard_password="senha-de-teste",
+            dashboard_password="test-password",
             validate_credentials=False,
         )
         cls.server = web_server.start_web_server(
@@ -245,12 +245,12 @@ class TestSecurityHeadersOnEveryResponse(unittest.TestCase):
         cls.server.server_close()
         cls.tmp_dir.cleanup()
 
-    """Os cabecalhos de seguranca nao podem valer so para a pagina principal.
+    """The security headers cannot apply only to the main page.
 
-    Antes desta cobertura eles eram emitidos em um unico ponto, o da pagina do
-    painel. O corpo do 401 e a pagina de credenciais atualizadas tambem sao
-    HTML que o navegador renderiza, e saiam sem nenhum deles; nao havia
-    Content-Security-Policy em resposta nenhuma.
+    Before this coverage they were emitted in a single place, that of the dashboard
+    page. The body of the 401 and the updated credentials page are also HTML that the
+    browser renders, and they went out without any of them; there was no
+    Content-Security-Policy in any response.
     """
 
     REQUIRED_HEADERS = (
@@ -263,7 +263,7 @@ class TestSecurityHeadersOnEveryResponse(unittest.TestCase):
     def headers_of(self, path, authenticated=True):
         req = urllib.request.Request(f"{self.ORIGIN}{path}")
         if authenticated:
-            raw = base64.b64encode(b"admin:senha-de-teste").decode()
+            raw = base64.b64encode(b"admin:test-password").decode()
             req.add_header("Authorization", f"Basic {raw}")
         opener = urllib.request.build_opener(NoRedirect)
         try:
@@ -275,23 +275,23 @@ class TestSecurityHeadersOnEveryResponse(unittest.TestCase):
     def test_the_dashboard_carries_every_header(self):
         headers = self.headers_of("/")
         for name in self.REQUIRED_HEADERS:
-            self.assertIsNotNone(headers.get(name), f"{name} ausente em /")
+            self.assertIsNotNone(headers.get(name), f"{name} missing on /")
 
     def test_the_401_body_carries_every_header(self):
         """And the body the browser shows when ESC is pressed: it has to be protected."""
         headers = self.headers_of("/", authenticated=False)
         for name in self.REQUIRED_HEADERS:
-            self.assertIsNotNone(headers.get(name), f"{name} ausente no 401")
+            self.assertIsNotNone(headers.get(name), f"{name} missing on the 401")
 
     def test_the_credentials_updated_page_carries_every_header(self):
         headers = self.headers_of("/credentials-updated", authenticated=False)
         for name in self.REQUIRED_HEADERS:
-            self.assertIsNotNone(headers.get(name), f"{name} ausente no aviso")
+            self.assertIsNotNone(headers.get(name), f"{name} missing on the notice")
 
     def test_the_json_endpoint_carries_every_header(self):
         headers = self.headers_of("/api/status")
         for name in self.REQUIRED_HEADERS:
-            self.assertIsNotNone(headers.get(name), f"{name} ausente em /api/status")
+            self.assertIsNotNone(headers.get(name), f"{name} missing on /api/status")
 
     def test_the_policy_allows_exactly_the_origins_the_page_uses(self):
         csp = self.headers_of("/").get("Content-Security-Policy")
@@ -308,7 +308,7 @@ class TestSecurityHeadersOnEveryResponse(unittest.TestCase):
         """The helper cannot duplicate a header the route has already sent."""
         headers = self.headers_of("/")
         for name in self.REQUIRED_HEADERS:
-            self.assertEqual(len(headers.get_all(name) or []), 1, f"{name} duplicado")
+            self.assertEqual(len(headers.get_all(name) or []), 1, f"{name} duplicated")
 
 
 if __name__ == "__main__":

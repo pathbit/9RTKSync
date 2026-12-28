@@ -37,7 +37,7 @@ class FakeConnection:
 class EncryptedCredential(unittest.TestCase):
     def test_recognises_ciphertext(self):
         self.assertTrue(looks_encrypted(CIPHERTEXT))
-        self.assertFalse(looks_encrypted("gsk_uma_chave_em_claro"))
+        self.assertFalse(looks_encrypted("gsk_a_plaintext_key"))
         self.assertFalse(looks_encrypted(None))
 
     def test_encrypted_token_is_not_marked_invalid(self):
@@ -57,7 +57,7 @@ class EncryptedCredential(unittest.TestCase):
 
         def opener(*a, **k):
             was_called.append(a)
-            raise AssertionError("não deveria ter feito requisição")
+            raise AssertionError("should not have made a request")
 
         check_connection(FakeConnection(is_oauth=True, access_token=CIPHERTEXT), opener=opener)
         check_connection(FakeConnection(has_api_key=True, api_key=CIPHERTEXT), opener=opener)
@@ -69,9 +69,9 @@ class EncryptedCredential(unittest.TestCase):
 
         def opener(req, timeout=None):
             was_sent.append(getattr(req, "full_url", str(req)))
-            raise RuntimeError("corta aqui: o que importa é que a sonda saiu")
+            raise RuntimeError("cut here: what matters is that the probe went out")
 
-        check_connection(FakeConnection(has_api_key=True, api_key="gsk_em_claro"), opener=opener)
+        check_connection(FakeConnection(has_api_key=True, api_key="gsk_plaintext"), opener=opener)
         self.assertEqual(len(was_sent), 1)
 
 

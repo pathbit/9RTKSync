@@ -362,5 +362,10 @@
   "auth.item_truck": "Caminhão",
   "auth.item_umbrella": "Guarda-chuva",
   "auth.item_watch": "Relógio",
-  "auth.item_wifi": "Wi-Fi"
+  "auth.item_wifi": "Wi-Fi",
+  "cron.error_prefix": "ERRO",
+  "format.short_datetime": "%d/%m %H:%M",
+  "sso.base_url_placeholder": "https://painel.exemplo.com",
+  "sso.allowed_domains_placeholder": "empresa.com,filial.com",
+  "sso.allowed_emails_placeholder": "chefe@empresa.com"
 }

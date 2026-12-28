@@ -77,15 +77,15 @@ MONO_STACK = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
 # The VALUES come from identity.py; the ORDER and the explanation are common to
 # all three dashboards — this is what a shared shell consists of.
 THEME_ROLES = (
-    ("--bg", "fundo da pagina"),
-    ("--surface", "cartao"),
-    ("--surface-2", "cabecalho de cartao, chip"),
-    ("--line", "borda"),
-    ("--accent", "acao primaria"),
-    ("--accent-2", "acao secundaria, realce"),
-    ("--brand-a", "marca, inicio do gradiente"),
-    ("--brand-b", "marca, fim do gradiente"),
-    ("--text-dim", "texto secundario"),
+    ("--bg", "page background"),
+    ("--surface", "card"),
+    ("--surface-2", "card header, chip"),
+    ("--line", "border"),
+    ("--accent", "primary action"),
+    ("--accent-2", "secondary action, highlight"),
+    ("--brand-a", "brand, gradient start"),
+    ("--brand-b", "brand, gradient end"),
+    ("--text-dim", "secondary text"),
 )
 
 # Text color: NOT a color role — it is the same in all three dashboards, and so
@@ -186,8 +186,8 @@ def format_timestamp(value: Optional[str]) -> str:
     return text
 
 
-def format_short_timestamp(value: Optional[str]) -> str:
-    """Compact date for the table cell: day/month and time, no year or seconds.
+def format_short_timestamp(value: Optional[str], lang: str = DEFAULT_LANGUAGE) -> str:
+    """Compact date for the table cell: month, day and time, no year or seconds.
 
     The full form ("2026-09-13 18:40:52 UTC") does not fit in the column and was cut
     in half, which left the information worse than useless. The whole timestamp
@@ -199,7 +199,7 @@ def format_short_timestamp(value: Optional[str]) -> str:
         moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except (ValueError, TypeError):
         return format_timestamp(value)
-    return moment.strftime("%d/%m %H:%M")
+    return moment.strftime(translate("format.short_datetime", lang))
 
 
 def language_script() -> str:
@@ -821,7 +821,7 @@ def render_timestamp_cell(timestamp: Optional[str], lang: str, icon: str) -> str
     if not timestamp:
         return f'<span class="text-secondary">{esc(translate("table.never_refreshed", lang))}</span>'
     return (f'<i class="bi {icon} me-1 text-secondary" aria-hidden="true"></i>'
-            f'<span class="font-monospace">{esc(format_short_timestamp(timestamp))}</span>')
+            f'<span class="font-monospace">{esc(format_short_timestamp(timestamp, lang))}</span>')
 
 
 def render_refresh_reason(conn: Any, refresh_margin: int, lang: str = DEFAULT_LANGUAGE) -> str:
@@ -864,7 +864,7 @@ def render_last_refresh(conn: Any, lang: str) -> str:
         icon = '<i class="bi bi-search me-1 text-secondary" aria-hidden="true"></i>'
         ago = " · ".join(part for part in (translate("table.checked", lang), ago) if part)
     detail = f'<div class="text-secondary">{esc(ago)}</div>' if ago else ""
-    return f'{icon}<span class="font-monospace">{esc(format_short_timestamp(stamp))}</span>{detail}'
+    return f'{icon}<span class="font-monospace">{esc(format_short_timestamp(stamp, lang))}</span>{detail}'
 
 
 def render_remaining(conn: Any, lang: str, compact: bool = False) -> str:
@@ -1230,7 +1230,7 @@ def render_cron_history(history: List[Dict[str, Any]], lang: str) -> str:
         icon = "bi-exclamation-octagon-fill" if failed else "bi-check-circle"
         log_lines = entry.get("log") or []
         if entry.get("error") and not any(str(entry["error"]) in line for line in log_lines):
-            log_lines = [f"ERROR: {entry['error']}", *log_lines]
+            log_lines = [f"{translate('cron.error_prefix', lang)}: {entry['error']}", *log_lines]
 
         body = (
             "<pre class=\"cron-log mb-0\">" + esc("\n".join(log_lines)) + "</pre>"
@@ -1675,12 +1675,12 @@ def render_sso_modal(
             </div>
             {_text_field("base_url", translate("sso.base_url", lang),
                              base_url, translate("sso.base_url_help", lang),
-                             "https://painel.exemplo.com")}
+                             translate("sso.base_url_placeholder", lang))}
             {_text_field("allowed_domains", translate("sso.allowed_domains", lang),
                              allowed_domains,
-                             translate("sso.allowlist_help", lang), "empresa.com,filial.com")}
+                             translate("sso.allowlist_help", lang), translate("sso.allowed_domains_placeholder", lang))}
             {_text_field("allowed_emails", translate("sso.allowed_emails", lang),
-                             allowed_emails, "", "chefe@empresa.com")}
+                             allowed_emails, "", translate("sso.allowed_emails_placeholder", lang))}
             <ul class="nav nav-tabs mb-3" role="tablist">
               <li class="nav-item" role="presentation">
                 <button class="nav-link active" type="button" role="tab"

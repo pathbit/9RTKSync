@@ -125,16 +125,16 @@ class TestProbeSelection(unittest.TestCase):
         self.assertEqual(op.captured["url"], "http://host.docker.internal:11434/v1/models")
 
     def test_unknown_provider_without_address_is_unsupported(self):
-        r = cc.check_api_key("provedor-desconhecido", "k", opener=opener_returning(200))
+        r = cc.check_api_key("unknown-provider", "k", opener=opener_returning(200))
         self.assertEqual(r.state, cc.STATE_UNSUPPORTED)
 
     def test_unknown_provider_with_address_uses_the_openai_convention(self):
         op = opener_returning(200)
         r = cc.check_api_key(
-            "provedor-desconhecido", "k", base_url="https://api.exemplo.com/v1", opener=op
+            "unknown-provider", "k", base_url="https://api.example.com/v1", opener=op
         )
         self.assertEqual(r.state, cc.STATE_VALID)
-        self.assertEqual(op.captured["url"], "https://api.exemplo.com/v1/models")
+        self.assertEqual(op.captured["url"], "https://api.example.com/v1/models")
 
 
 class TestOAuthProbe(unittest.TestCase):
@@ -144,7 +144,7 @@ class TestOAuthProbe(unittest.TestCase):
 
     def test_dead_token_answers_400_and_is_invalid(self):
         """tokeninfo returns 400, not 401, for a dead token."""
-        r = cc.check_oauth_token("ya29.morto", opener=opener_returning(400))
+        r = cc.check_oauth_token("ya29.dead", opener=opener_returning(400))
         self.assertEqual(r.state, cc.STATE_INVALID)
 
     def test_token_travels_in_the_query(self):
@@ -206,7 +206,7 @@ class TestApiKeyProviderIntegration(unittest.TestCase):
     def test_rejected_key_is_never_stamped_as_ok(self):
         """The original bug: testStatus = 'ok' was stamped without asking anyone."""
         provider = ApiKeyProvider(validate_credentials=True, opener=opener_returning(401))
-        conn = self.build("groq", {"apiKey": "revogada", "testStatus": "ok"})
+        conn = self.build("groq", {"apiKey": "revoked", "testStatus": "ok"})
         _, data, msgs = provider.check_and_refresh(conn)
         self.assertEqual(data["testStatus"], "error")
         self.assertEqual(data["credentialState"], cc.STATE_INVALID)
