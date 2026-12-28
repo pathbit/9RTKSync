@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 
 from nine_rtksync.config import Settings
+from nine_rtksync.prefs import get_preference
 from nine_rtksync import web as web_server
 
 
@@ -82,7 +83,7 @@ class TestWebSecurity(unittest.TestCase):
         raw = base64.b64encode(b"admin:test-password").decode()
         return {"Authorization": f"Basic {raw}"}
 
-    def post(self, path, headers=None, body=b"language=pt"):
+    def post(self, path, headers=None, body=b"lang=pt"):
         """Fires the POST without following the redirect, to inspect the response."""
         req = urllib.request.Request(f"{BASE}{path}", data=body, method="POST")
         for key, value in self.auth_header().items():
@@ -124,6 +125,13 @@ class TestWebSecurity(unittest.TestCase):
 
     def test_same_origin_post_is_accepted(self):
         self.assertAccepted(self.post("/actions/language", {"Sec-Fetch-Site": "same-origin"}))
+
+    def test_a_rejected_post_changes_no_language_and_an_accepted_one_does(self):
+        path = self.settings.get_prefs_path()
+        self.assertAccepted(self.post("/actions/language", body=b"lang=es"))
+        self.assertEqual(get_preference(path, "language"), "es")
+        self.assertRejected(self.post("/actions/language", {"Sec-Fetch-Site": "cross-site"}))
+        self.assertEqual(get_preference(path, "language"), "es")
 
     def test_direct_navigation_is_accepted(self):
         """Sec-Fetch-Site: none is the navigation typed in the address bar."""
