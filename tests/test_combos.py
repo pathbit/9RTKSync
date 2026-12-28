@@ -40,10 +40,13 @@ class TestCombosConnectionAware(unittest.TestCase):
     """Regression: combos must only reference providers registered in the gateway."""
 
     def setUp(self):
+        import os
         import sqlite3
         import tempfile
 
-        self.db_path = tempfile.mktemp(suffix=".sqlite")
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.db_path = os.path.join(directory.name, "combos.sqlite")
         conn = sqlite3.connect(self.db_path)
         c = conn.cursor()
         c.execute("""
@@ -74,12 +77,6 @@ class TestCombosConnectionAware(unittest.TestCase):
         """)
         conn.commit()
         conn.close()
-
-    def tearDown(self):
-        import os
-
-        if os.path.exists(self.db_path):
-            os.unlink(self.db_path)
 
     def _connect(self, provider: str) -> None:
         from nine_rtksync.gateway import upsert_connection
