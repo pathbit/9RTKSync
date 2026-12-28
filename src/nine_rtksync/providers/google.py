@@ -89,7 +89,8 @@ class GoogleProvider(BaseProvider):
 
         Antigravity and Gemini CLI are two OAuth clients: each has its own pair of
         variables, and GOOGLE_CLIENT_ID/SECRET serves whichever has none.
-        ``local`` is the host login of this account, when there is one.
+        The host may supply a matching application pair for this provider.
+        Only the account-specific path may use its access or refresh token.
         """
         prefix = conn.provider.upper().replace("-", "_")
         client_id = (conn.data.get("clientId") or os.environ.get(f"{prefix}_CLIENT_ID")
@@ -100,8 +101,11 @@ class GoogleProvider(BaseProvider):
             return client_id, client_secret
 
         if local:
-            client_id = local.get("client_id") or local.get("clientId") or client_id
-            client_secret = local.get("client_secret") or local.get("clientSecret") or client_secret
+            host_id = local.get("client_id") or local.get("clientId")
+            host_secret = local.get("client_secret") or local.get("clientSecret")
+            if (host_id and host_secret and (not client_id or client_id == host_id)
+                    and (not client_secret or client_secret == host_secret)):
+                return host_id, host_secret
 
         # Fallback: discover in the gateway provider files if running in the same container/volume
         data_dir = os.environ.get("DATA_DIR", "/app/data")
@@ -237,7 +241,7 @@ class GoogleProvider(BaseProvider):
             messages.append("refreshToken not available for automated renewal")
             return False, None, messages
 
-        client_id, client_secret = self.discover_client_secrets(conn, local)
+        client_id, client_secret = self.discover_client_secrets(conn, found)
         if not client_id or not client_secret:
             messages.append("clientId or clientSecret not found for this provider")
             return False, None, messages

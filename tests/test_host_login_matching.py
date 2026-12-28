@@ -90,6 +90,28 @@ class GoogleAccounts(HostHome):
         sent.assert_not_called()
         self.assertIsNone(data)
 
+    def test_another_account_renews_with_its_own_refresh_token_and_the_same_app(self):
+        conn = self.account("gemini-cli", "someone.else@example.invalid",
+                            accessToken="ya29.theirs", refreshToken="1//theirs",
+                            expiresAt="2020-01-01T00:00:00.000Z")
+        provider = GoogleProvider(discovery=self.engine)
+        with unittest.mock.patch.dict(os.environ, {}, clear=True), \
+                unittest.mock.patch.object(provider, "refresh_oauth_token",
+                                           return_value=(True, {"access_token": "renewed"}, "OK")) as sent:
+            renewed, data, _ = provider.check_and_refresh(conn)
+        sent.assert_called_once_with("1//theirs", "host-id", "host-secret")
+        self.assertTrue(renewed)
+        self.assertEqual(data["refreshToken"], "1//theirs")
+        self.assertEqual(data["accessToken"], "renewed")
+
+    def test_a_different_client_id_never_inherits_the_host_secret(self):
+        conn = self.account("gemini-cli", clientId="other-client")
+        provider = GoogleProvider(discovery=self.engine)
+        host = provider.read_local_credential(conn.provider)
+        with unittest.mock.patch.dict(os.environ, {}, clear=True), \
+                unittest.mock.patch("os.path.exists", return_value=False):
+            self.assertEqual(provider.discover_client_secrets(conn, host), ("other-client", ""))
+
     def test_each_gateway_client_has_its_own_variables(self):
         conn = self.account("antigravity", accessToken="a", refreshToken="r")
         env = {"ANTIGRAVITY_CLIENT_ID": "ag-id", "ANTIGRAVITY_CLIENT_SECRET": "ag-secret",

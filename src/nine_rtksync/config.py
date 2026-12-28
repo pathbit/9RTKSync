@@ -183,6 +183,7 @@ class Settings:
             try:
                 os.stat(base_dir)
             except FileNotFoundError:
+                # Preserva o caminho até que o gateway crie a pasta.
                 pass
             except OSError:
                 base_dir = ""
