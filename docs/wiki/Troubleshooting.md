@@ -78,7 +78,7 @@ service's `environment` and recreate the container. See [Authentication](Authent
 
 ---
 
-## Changing the password from the panel answers `409 Conflict`
+## Changing the password from the dashboard answers `409 Conflict`
 
 The service is in headless mode: `DASHBOARD_PASSWORD` is set in the environment, which makes the
 environment the source of truth. Change it there and restart, or comment it out to hand control

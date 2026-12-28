@@ -1,6 +1,6 @@
 # Dashboard
 
-The panel is **rendered on the server**. The HTML arrives with the data already embedded; the
+The dashboard is **rendered on the server**. The HTML arrives with the data already embedded; the
 browser never queries the SQLite database, and the page works with JavaScript disabled. jQuery
 and Bootstrap only provide comfort — modals, the dropdown, and disabling a button once clicked.
 
@@ -22,10 +22,8 @@ Reachable at **http://localhost:9091** (internal port 9090), behind the sign-in 
 | Registered models | The catalogue the gateway publishes on `/v1/models`, minus the combos. Status, remaining validity and last renewal are **inherited** from the connection that serves each model — a model has no health of its own. |
 | Resilience combos | Registered combos and their model cascade. |
 
-The six cards below the metrics are the same six, in the same order, in all three
-RTKSync panels. When this gateway has no data for one of them, the card stays on
-screen with an empty state saying why — an absent card would make two panels look
-like two different products.
+The six cards below the metrics are the same, in the same order, in all three RTKSync
+dashboards. When this gateway has no data for one of them, the card stays and says why.
 
 The model catalogue is the one card that comes from HTTP rather than from SQLite:
 9Router assembles `/v1/models` at request time, from its static provider registry
@@ -43,9 +41,9 @@ Every control is a real HTTP request that redirects back to the freshly rendered
 
 | Control | Effect |
 | :--- | :--- |
-| **Sync now** | Runs one full scheduler cycle (`POST /acoes/cron`), then reports what changed. |
+| **Sync now** | Runs one full scheduler cycle (`POST /actions/cron`), then reports what changed. |
 | **Test connection** | Invalidates the 30 s probe cache and really calls the gateway. |
-| **Settings** | Opens the single sign-on screen (`POST /acoes/sso`), which asks for the current panel password on top of the session. See [Single Sign-On](Single-Sign-On.md). |
+| **Settings** | Opens the single sign-on screen (`POST /actions/sso`), which asks for the current dashboard password on top of the session. See [Single Sign-On](Single-Sign-On.md). |
 
 The page is served with `Cache-Control: no-store, must-revalidate`, so a browser reload always
 hits the server.
@@ -54,10 +52,8 @@ hits the server.
 
 ## Renewal diagnosis
 
-It lives in the **details modal** of each connection, opened by the button at the end of the row.
-It used to be a table column, but a whole sentence squeezed between seven columns overlapped its
-neighbour. Previously the panel showed only `0 renewed`, with no way to tell "nothing needed
-renewing" from "renewal failed". Now each connection carries the reason:
+Each connection says why it was or was not renewed, in its **details** modal (the button at
+the end of the row):
 
 | Diagnosis | Meaning |
 | :--- | :--- |
@@ -95,22 +91,17 @@ The in-memory history keeps the last cycles; the durable record is the file log
 
 ## Language
 
-Default **Português**, with **English** and **Español** in the flag dropdown (real flag icons from
-`flag-icons`, not emoji).
-
-The choice is persisted in **SQLite** — `ui_prefs.sqlite`, a database of the synchronizer's own,
-next to the other panel state files. Never in the gateway's database (that would couple our schema
-to theirs), and not only in the browser, which keeps a copy in a cookie and in its own storage
-(that copy dies with the browser profile).
-
-A missing translation key falls back to Portuguese, then to English.
+The default is **Português**; **English** and **Español** are in the flag menu. The choice is
+saved in `ui_prefs.sqlite`, a database of the synchronizer's own, never in the gateway's
+database; the browser keeps a copy in a cookie and in its own storage. A missing translation
+falls back to Portuguese, then to English.
 
 ---
 
 ## Local providers
 
-An Ollama, vLLM or LM Studio instance usually needs a facade API key, which used to make it show
-up as a cloud provider. It is now recognised as **Local** and its row carries the `baseUrl` and
+An Ollama, vLLM or LM Studio instance is recognised as **Local**, even with a facade API key, and
+its row carries the `baseUrl` and
 the models the instance actually serves, discovered through `/api/tags` or `/v1/models`.
 
 A connection is **Local** when its `baseUrl` is one of these:
@@ -129,13 +120,8 @@ healthy.
 
 ## Security
 
-- No access token, refresh token or API key is ever rendered.
-- `Cache-Control: no-store`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: same-origin`.
-- `/api/status` no longer sends `Access-Control-Allow-Origin: *`.
-- Publish the port on `127.0.0.1` only.
-
-More in [Authentication](Authentication.md).
+No access token, refresh token or API key is ever rendered. Publish the port on `127.0.0.1`
+only; see [Authentication](Authentication.md#hardening).
 
 ---
 

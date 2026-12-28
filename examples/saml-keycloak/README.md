@@ -1,35 +1,50 @@
-# Keycloak de laboratório para os três RTKSync
+# Lab Keycloak for the three RTKSync dashboards
 
-O Compose inicia um realm SAML em `http://localhost:19557` e registra os painéis de teste do 9RTKSync, OmniRTKSync e LiteLlmRTKSync. A porta do IdP fica vinculada ao loopback.
+English | [Português (Brasil)](README.pt-BR.md)
 
-## Subir o IdP
+The compose file starts a SAML realm at `http://localhost:19557` and registers the test dashboards of
+9RTKSync, OmniRTKSync and LiteLlmRTKSync. The identity provider's port is bound to loopback.
 
-Na raiz do 9RTKSync, defina a senha descartável das contas do laboratório e suba o Keycloak.
+## Start the identity provider
+
+At the root of 9RTKSync, set a throwaway password for the lab accounts and start Keycloak:
 
 ```sh
 export SAML_EXAMPLE_PASSWORD="$(openssl rand -hex 18)"
 docker compose -f examples/saml-keycloak/compose.yml up -d
 ```
 
-No repositório de cada sincronizador, configure as variáveis exigidas pelo seu Compose de teste. Suba o painel com o extra SAML.
+In each synchronizer's repository, set the variables its test compose requires and start the
+dashboard with the SAML extra:
 
 ```sh
 ENABLE_SAML=1 docker compose -f docker-compose.test.yml up -d --build
 ```
 
-## Configurar o painel
+## Configure the dashboard
 
-Abra o endereço do painel e entre com a credencial administrativa de teste ou de recuperação.
+Open the dashboard and sign in with the test administrator or the recovery credential.
 
-| Sincronizador | URL base |
+| Synchronizer | Base URL |
 | --- | --- |
 | 9RTKSync | `http://127.0.0.1:19091` |
 | OmniRTKSync | `http://127.0.0.1:19092` |
 | LiteLlmRTKSync | `http://127.0.0.1:9093` |
 
-Na configuração de acesso federado, habilite SAML e informe a URL base e o e-mail permitido `operador@example.test`. Use `http://localhost:19557/realms/rtksync-lab` como Entity ID do IdP e `http://localhost:19557/realms/rtksync-lab/protocol/saml` como URL de SSO. Copie o certificado X.509 de assinatura do [descritor do realm](http://localhost:19557/realms/rtksync-lab/protocol/saml/descriptor). Valide a configuração e salve com a senha atual do painel.
+In the single sign-on settings:
 
-Abra uma sessão privada do navegador e entre pela opção SAML. A conta `operador` deve abrir o painel. A conta `visitante` deve autenticar no Keycloak e receber a mensagem genérica de recusa no painel. Ambas usam a senha descartável definida no início.
+1. Enable SAML, enter the base URL and allow the e-mail `operator@example.test`.
+2. Use `http://localhost:19557/realms/rtksync-lab` as the IdP entity ID and
+   `http://localhost:19557/realms/rtksync-lab/protocol/saml` as the SSO URL.
+3. Copy the X.509 signing certificate from the
+   [realm descriptor](http://localhost:19557/realms/rtksync-lab/protocol/saml/descriptor).
+4. Check the configuration and save it with the current dashboard password.
+
+Open a private browser window and sign in with SAML. The `operator` account opens the dashboard. The
+`visitor` account signs in at Keycloak and is refused by the dashboard with a generic message. Both
+use the password set above.
+
+## Stop it
 
 ```sh
 docker compose -f examples/saml-keycloak/compose.yml down

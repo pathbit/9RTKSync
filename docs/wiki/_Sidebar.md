@@ -20,3 +20,13 @@
 ---
 
 Edited in [`docs/wiki/`](https://github.com/pathbit/9RTKSync/tree/main/docs/wiki)
+
+### Português (Brasil)
+
+- [Implantação com Docker](Docker-Deployment-pt-BR.md)
+- [Variantes de gateway](Gateway-Variants-pt-BR.md)
+- [Entrada federada (SSO)](Single-Sign-On-pt-BR.md)
+- [Várias sessões numa conta](Egress-And-Multi-Session-pt-BR.md)
+- [Licenciamento e capacidade](Licensing-And-Capacity-pt-BR.md)
+- [Acesso remoto](Remote-Access-pt-BR.md)
+- [Testar a saída de rede](Egress-Testing-pt-BR.md)

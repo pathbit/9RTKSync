@@ -65,8 +65,9 @@ purpose.
 [2026-09-12 13:51:58] [WARNING] [AUTH] Recovery credential generated for user 'admin'. Read it with: ...
 ```
 
-Prefixes: `CRON`, `STATUS`, `HEAL` (self-healing), `DISCOVERY`, `AUTH`, `SSO`, `SUCCESS`, `FAILURE`,
-`ERROR`, `WARNING`, `INFO`.
+Tags: `CRON`, `STATUS`, `HEAL` (self-healing), `DISCOVERY`, `AUTH`, `LOGIN`, `SSO`, `DASHBOARD`,
+`LOG`, `SUCCESS` and `FAILURE`. The level follows the tag: a `FAILURE` line is written at `ERROR`.
+A line whose tag would only repeat its level (`INFO`, `WARNING`, `ERROR`) has no tag.
 
 ---
 
