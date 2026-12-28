@@ -161,7 +161,7 @@ while `LOG_TO_STDOUT=1`.
 
 ---
 
-## Both synchronizers fight over the same port
+## The synchronizers fight over the same port
 
 They listen on **9090 inside their own container** by design. Only the published host port
 differs: `9091` for 9RTKSync, `9092` for OmniRTKSync, `9093` for LiteLlmRTKSync. If you changed
