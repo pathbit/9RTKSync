@@ -1,18 +1,29 @@
 """Handler for local and OpenAI-compatible providers (Ollama, vLLM, LMStudio)."""
 
+import http.client
 import json
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..credential_check import STATE_UNREACHABLE
+from ..gateway import credencial_protegida
 from ..identidade import NOME_DO_PRODUTO
 from ..models import ConnectionRecord
 from .base import BaseProvider
 
 # Catalog endpoints, in attempt order: Ollama-native and the OpenAI standard.
 MODEL_CATALOG_PATHS = ("/api/tags", "/v1/models", "/models")
-PROBE_TIMEOUT_SECONDS = 3.0
+# A busy Ollama takes seconds to list its models; a short wait paints a healthy one down.
+PROBE_TIMEOUT_SECONDS = 10.0
+
+# Added to the error of a path that answered after a redirect, when the
+# connection has a key: the key goes to the stored address only.
+KEY_NOT_SENT_AFTER_REDIRECT = (
+    " (after a redirect: the key is not sent to the address the instance pointed at; "
+    "store the final address in baseUrl)"
+)
 
 
 class LocalProvider(BaseProvider):
@@ -37,23 +48,43 @@ class LocalProvider(BaseProvider):
         origin = root[: -len("/v1")] if root.endswith("/v1") else root
         last_error = ""
         answered = False
+        if api_key and ("\n" in api_key or "\r" in api_key):
+            # The HTTP client refuses such a header and quotes the whole value
+            # in its error, which would land in the log and on the page.
+            return [], "the stored key holds a line break: it was not sent"
 
         for path in MODEL_CATALOG_PATHS:
             target = f"{origin}{path}" if path.startswith("/api") else f"{root}{path}"
             try:
                 req = urllib.request.Request(target, headers={"User-Agent": f"{NOME_DO_PRODUTO}-LocalProbe/1.0"})
                 if api_key:
-                    req.add_header("Authorization", f"Bearer {api_key}")
+                    # Unredirected: urllib repeats every other header at the
+                    # target of a 3xx, and the key is for this address only.
+                    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
                 with urllib.request.urlopen(req, timeout=PROBE_TIMEOUT_SECONDS) as resp:
-                    payload = json.loads(resp.read().decode("utf-8"))
+                    body = resp.read()
             except urllib.error.HTTPError as e:
                 # The host answered, this path just is not the right one — keep trying.
                 last_error = str(e)
+                if api_key and getattr(req, "redirect_dict", None):
+                    # urllib followed a 3xx, and the key stayed behind.
+                    last_error += KEY_NOT_SENT_AFTER_REDIRECT
                 continue
             except (urllib.error.URLError, OSError) as e:
                 # Nothing is listening: trying the remaining paths only multiplies the
-                # timeout (3 endpoints x 3s) on every sweep. Give up now.
+                # timeout (once per endpoint) on every sweep. Give up now.
                 return [], str(e)
+            except (ValueError, http.client.InvalidURL) as e:
+                # Raised while the request was being put together. The text
+                # quotes the address or a character of the key: only the kind.
+                return [], f"the request could not be built ({type(e).__name__})"
+            except http.client.HTTPException as e:
+                # Something answered and did not speak HTTP, or cut the answer
+                # short. Only the kind: the text is what the other side sent.
+                last_error = f"the answer is not HTTP ({type(e).__name__})"
+                continue
+            try:
+                payload = json.loads(body.decode("utf-8"))
             except ValueError as e:
                 last_error = str(e)
                 continue
@@ -92,15 +123,13 @@ class LocalProvider(BaseProvider):
         data = dict(conn.data)
         modified = False
 
-        # Remove any accidental rate limit locks
-        if data.get("rateLimitedUntil"):
-            del data["rateLimitedUntil"]
-            data["backoffLevel"] = 0
-            modified = True
-            messages.append("Removed rateLimitedUntil lock from local connection")
+        # A rateLimitedUntil that is still running is the gateway's cooldown and
+        # stays where it is; the normalizer already removes the expired ones.
 
         # Discover the models the local instance serves, so the panel can show them.
-        models, probe_error = self.discover_models(conn.base_url or "", conn.api_key or "")
+        # An envelope is never a bearer: a keyless connection is probed without one.
+        api_key = "" if credencial_protegida(conn.api_key) else conn.api_key or ""
+        models, probe_error = self.discover_models(conn.base_url or "", api_key)
         now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
         # Erro vazio significa que a instancia respondeu -- com catalogo cheio ou
@@ -119,7 +148,17 @@ class LocalProvider(BaseProvider):
             else:
                 messages.append("Local instance answered with an empty model catalog")
 
-            if data.get("testStatus") != "active":
+            marcada = (data.get("testStatus") == "unreachable"
+                       or data.get("credentialState") == STATE_UNREACHABLE)
+            # An error of a request the gateway made carries errorCode and is its
+            # own. Without one, the text left is a connection error just disproved.
+            stale = bool(data.get("lastError")) and not data.get("errorCode")
+            if marcada or stale or data.get("testStatus") != "active":
+                if marcada:
+                    data.pop("credentialState", None)
+                if marcada or stale:
+                    for chave in ("lastError", "lastErrorAt"):
+                        data.pop(chave, None)
                 data["testStatus"] = "active"
                 data["lastTested"] = now_iso
                 modified = True
@@ -128,9 +167,14 @@ class LocalProvider(BaseProvider):
             # With no catalog response the connection is not assumed healthy: this is
             # exactly the "the local Ollama went down and nobody noticed" case.
             messages.append(f"Local instance did not answer the model catalog: {probe_error}")
-            if data.get("testStatus") != "unreachable":
+            # Not "error": the gateway leaves an account in "error" out of model
+            # discovery, and this probe runs from the synchronizer's network,
+            # which may not reach an instance the gateway does reach.
+            if data.get("testStatus") != "unreachable" or data.get("credentialState") != STATE_UNREACHABLE:
                 data["testStatus"] = "unreachable"
+                data["credentialState"] = STATE_UNREACHABLE
                 data["lastError"] = probe_error
+                data["lastErrorAt"] = now_iso
                 data["lastTested"] = now_iso
                 modified = True
 

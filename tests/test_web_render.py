@@ -3,7 +3,6 @@
 import base64
 import json
 import os
-import re
 import sqlite3
 import tempfile
 import time
@@ -16,10 +15,16 @@ from nine_rtksync.config import Settings
 from nine_rtksync.models import ConnectionRecord
 from nine_rtksync import render, web as web_server
 
+
 # Faixas de emoji que não podem aparecer na interface (o padrão é fonte de ícones).
-EMOJI_PATTERN = re.compile(
-    "[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U00002B00-\U00002BFF\U0001F1E6-\U0001F1FF]"
-)
+def is_ui_emoji(char: str) -> bool:
+    point = ord(char)
+    return (
+        0x1F300 <= point <= 0x1FAFF
+        or 0x2600 <= point <= 0x27BF
+        or 0x2B00 <= point <= 0x2BFF
+        or 0x1F1E6 <= point <= 0x1F1FF
+    )
 
 
 def make_conn(provider: str, name: str, data: dict) -> ConnectionRecord:
@@ -35,6 +40,15 @@ def make_conn(provider: str, name: str, data: dict) -> ConnectionRecord:
 
 
 class TestRenderHelpers(unittest.TestCase):
+    def test_ui_emoji_ranges_include_only_their_boundaries_and_interior(self):
+        for first, last in ((0x1F300, 0x1FAFF), (0x2600, 0x27BF), (0x2B00, 0x2BFF), (0x1F1E6, 0x1F1FF)):
+            with self.subTest(first=first):
+                self.assertFalse(is_ui_emoji(chr(first - 1)))
+                self.assertTrue(is_ui_emoji(chr(first)))
+                self.assertTrue(is_ui_emoji(chr((first + last) // 2)))
+                self.assertTrue(is_ui_emoji(chr(last)))
+                self.assertFalse(is_ui_emoji(chr(last + 1)))
+
     def test_duration_formatting(self):
         self.assertEqual(render.format_duration(None), "Ilimitado / N/A")
         self.assertEqual(render.format_duration(None, "en"), "Unlimited / N/A")
@@ -172,7 +186,7 @@ class TestDashboardMarkup(unittest.TestCase):
         page = self._page()
         self.assertIn("bootstrap-icons", page)
         self.assertIn('class="bi bi-', page)
-        found = EMOJI_PATTERN.findall(page)
+        found = [char for char in page if is_ui_emoji(char)]
         self.assertEqual(found, [], f"emojis encontrados na interface: {found}")
 
     def test_page_loads_bootstrap_and_jquery(self):

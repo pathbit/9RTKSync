@@ -6,17 +6,31 @@ import sys
 from .config import Settings
 from .daemon import SyncEngine, run_daemon
 from .identidade import NOME_DO_GATEWAY, NOME_DO_PRODUTO
-from .gateway import get_all_combos, get_all_connections
+from .gateway import banco_sem_permissao, banco_utilizavel, get_all_combos, get_all_connections
 from .logs import setup_logging
 
 
+# The marker says whether there is something to do: an account nobody has checked
+# is not an error, and a refused one is not "ok".
+STATUS_MARKERS = {
+    "active": "[ok]", "no_expiration": "[ok]",
+    "expiring_soon": "[!]", "unknown_expiry": "[!]", "rate_limited": "[!]",
+    "not_checked": "[-]", "unknown": "[-]", "disabled": "[-]",
+}
+
 def print_status_table(settings: Settings):
     """Render a formatted table displaying the status of all connections in terminal."""
+    usable, reason = banco_utilizavel(settings.db_path)
+    if not usable:
+        print(f"[ERROR] {reason}", file=sys.stderr)
+        sys.exit(1)
     try:
         conns = get_all_connections(settings.db_path)
         combos = get_all_combos(settings.db_path)
     except Exception as e:
-        print(f"[ERROR] Error querying SQLite database ({settings.db_path}): {e}", file=sys.stderr)
+        # A refusal of access names its cure; any other failure is shown as it is.
+        reason = banco_sem_permissao(settings.db_path, e) or e
+        print(f"[ERROR] Error querying SQLite database ({settings.db_path}): {reason}", file=sys.stderr)
         sys.exit(1)
 
     print("\n" + "=" * 76)
@@ -33,7 +47,7 @@ def print_status_table(settings: Settings):
         rem = c.remaining_seconds
         if c.is_oauth:
             if rem is None:
-                val_str = "No expiry"
+                val_str = "Unreadable" if c.expiry_unreadable else "No expiry"
             elif rem <= 0:
                 val_str = "Expired!"
             else:
@@ -43,8 +57,9 @@ def print_status_table(settings: Settings):
             # uma afirmacao que nada no dado sustenta.
             val_str = "Not applicable"
 
-        status_icon = "[ok]" if c.health_status in ("active", "no_expiration") else ("[!]" if c.health_status == "expirando_em_breve" or c.health_status == "expiring_soon" else "[ERROR]")
-        print(f"  {c.provider:<16} {c.name[:25]:<26} {tipo:<10} {status_icon} {c.health_status:<7} {val_str:<14}")
+        status_icon = STATUS_MARKERS.get(c.health_status, "[ERROR]")
+        # The name column is nullable in the gateway's schema.
+        print(f"  {c.provider:<16} {(c.name or '')[:25]:<26} {tipo:<10} {status_icon} {c.health_status:<7} {val_str:<14}")
 
     print(f"\n[*] Resilience & Fallback Combos ({len(combos)}):")
     print(f"  {'COMBO NAME':<26} {'TYPE':<12} {'CASCADE MODELS'}")
@@ -56,6 +71,55 @@ def print_status_table(settings: Settings):
         print(f"  {cb['name']:<26} {kind:<12} {len(models)}: {', '.join(models[:3])}{'...' if len(models) > 3 else ''}")
 
     print("\n" + "=" * 76 + "\n")
+
+    # Listou, mas nenhum ciclo consegue gravar: sair com 0 escondia isso de um script.
+    recusa = banco_sem_permissao(settings.db_path)
+    if recusa:
+        print(f"[ERROR] {recusa}", file=sys.stderr)
+        sys.exit(1)
+
+
+def recovery_notice(recovery_file: str, recovery_hash: str) -> str:
+    """Logging template (one %s, the path) that says where the recovery credential can be read.
+
+    The file is read back before the line is written: when the folder cannot be
+    written (wrong uid for the gateway's volume, read-only mount) the credential
+    exists only in this process, and telling the operator to ``cat`` a file
+    that was never created sends them after something that is not there.
+    """
+    try:
+        with open(recovery_file, encoding="utf-8") as stored:
+            saved = stored.read().strip() == recovery_hash
+    except OSError:
+        saved = False
+    if saved:
+        return (
+            "[AUTH] Recovery credential generated for user 'admin'. Read it with: "
+            "docker exec <container> cat %s  (or pin your own with DASHBOARD_RECOVERY_HASH)"
+        )
+    return (
+        "[AUTH] Recovery credential generated for user 'admin', but it could not be saved in "
+        "%s (this process cannot write there): it is valid only until this process "
+        "ends and cannot be read. Point DATA_DIR at a folder this process can write, or pin your "
+        "own with DASHBOARD_RECOVERY_HASH"
+    )
+
+
+def anunciar_recuperacao(settings: Settings, logger) -> bool:
+    """Gera, uma vez, a credencial de recuperação e diz onde ela está.
+
+    É a porta de volta ao painel para quem esqueceu a senha definida na tela. O
+    valor NÃO vai para o log, que costuma ser coletado e lido por muita gente:
+    fica no arquivo com modo 0600. Devolve False enquanto a pasta dele não
+    existe -- quem a cria é o gateway.
+    """
+    if not settings.recovery_folder_ready():
+        return False
+    recovery_hash, generated_now = settings.ensure_recovery_hash()
+    if generated_now and recovery_hash:
+        recovery_file = settings.get_recovery_file_path()
+        logger.warning(recovery_notice(recovery_file, recovery_hash), recovery_file)
+    return True
 
 
 def main():
@@ -115,7 +179,12 @@ def main():
     )
 
     args = parser.parse_args()
-    settings = Settings.from_env()
+    try:
+        settings = Settings.from_env()
+    except ValueError as e:
+        # An environment variable that should be a number and is not.
+        print(f"[ERROR] {e}", file=sys.stderr)
+        raise SystemExit(2)
 
     # As opcoes de linha de comando sao aplicadas ANTES de qualquer estado
     # persistente ser resolvido. Com --db-path apontando para outro lugar, o log
@@ -135,20 +204,6 @@ def main():
 
     logger = setup_logging(settings.db_path)
 
-    # Break-glass credential: generated once so the operator can get back into the
-    # panel after forgetting the password set on the screen.
-    #
-    # O valor NAO vai para o log. Ele e uma credencial funcional, e o stdout do
-    # container costuma ser coletado, encaminhado e lido por muita gente; fica
-    # apenas no arquivo com modo 0600, e o log diz onde encontra-lo.
-    recovery_hash, generated_now = settings.ensure_recovery_hash()
-    if generated_now and recovery_hash:
-        logger.warning(
-            "[AUTH] Recovery credential generated for user 'admin'. Read it with: "
-            "docker exec <container> cat %s  (or pin your own with DASHBOARD_RECOVERY_HASH)",
-            settings.get_recovery_file_path(),
-        )
-
     if args.margin:
         settings.refresh_margin = args.margin
     if args.no_web:
@@ -161,6 +216,8 @@ def main():
     if args.status:
         print_status_table(settings)
         return
+
+    recuperacao_pronta = anunciar_recuperacao(settings, logger)
 
     if args.once:
         engine = SyncEngine(settings)
@@ -176,7 +233,8 @@ def main():
         return
 
     # Daemon mode (default)
-    run_daemon(settings)
+    pendente = None if recuperacao_pronta else (lambda: anunciar_recuperacao(settings, logger))
+    run_daemon(settings, pendente)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Global settings and environment variable loading for this synchronizer."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 from .auth import (
@@ -13,11 +13,31 @@ from .auth import (
     validate_password_strength,
     resolve_recovery_hash,
     verify_credentials,
+    is_recovery_credential,
 )
+from .fronteira import le_nomes_permitidos, le_proxies_confiaveis
 
 
 def _is_truthy(val: str) -> bool:
     return str(val or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _env_number(name: str, raw: str, default, kind=int):
+    """Numeric setting read from the environment; an empty value means the default.
+
+    A value that is not a number raises ValueError with a message that names
+    the variable, instead of the bare int() error that ended in a traceback.
+    """
+    text = str(raw or "").strip()
+    if not text:
+        return default
+    try:
+        return kind(text)
+    except ValueError:
+        wanted = "a whole number" if kind is int else "a number"
+        raise ValueError(
+            f"Invalid value for {name}: {text!r} is not {wanted} (example: {name}={default})"
+        ) from None
 
 
 def load_dotenv(dotenv_path: str = ".env") -> None:
@@ -52,6 +72,10 @@ class Settings:
     web_host: str = "0.0.0.0"
     web_port: int = 9090
     router_url: str = "http://127.0.0.1:20128"
+    # Chave do gateway para ler o catálogo de modelos (ROUTER_API_KEY). Quando
+    # informada, vale no lugar de qualquer chave lida do banco -- há variantes
+    # do gateway que guardam ali só o hash. Fora do repr: é um segredo.
+    router_api_key: str = field(default="", repr=False)
     module: str = "all"
     credential_paths: List[str] = None
     dashboard_user: str = "admin"
@@ -61,6 +85,9 @@ class Settings:
     dashboard_password: str = ""
     cron_interval: int = 300
     cron_enabled: bool = True
+    # Gestão dos combos de resiliência. Desligada (COMBOS_SYNC_ENABLED=0), o
+    # ciclo não insere, não altera e não remove combo nenhum no gateway.
+    combos_sync_enabled: bool = True
     # Validação viva das credenciais: pergunta ao provedor se a chave ainda é
     # aceita, em vez de pintar a linha de verde só porque existe uma chave.
     validate_credentials: bool = True
@@ -69,6 +96,10 @@ class Settings:
     # passam a ser a fonte de verdade e o arquivo salvo pela tela é ignorado. É o
     # que permite operar 100% headless (Docker, Kubernetes, CI) sem abrir o painel.
     dashboard_auth_from_env: bool = False
+    # Proxies reversos cujo `X-Forwarded-For` vale (TRUSTED_PROXIES).
+    trusted_proxies: tuple = ()
+    # Nomes, além dos óbvios, a que o painel atende (ALLOWED_HOSTS).
+    allowed_hosts: tuple = ()
 
     def get_recovery_file_path(self) -> str:
         """Caminho do arquivo que guarda o hash de recuperação gerado localmente."""
@@ -78,9 +109,19 @@ class Settings:
         """Hash de recuperação em vigor (ambiente ou gerado no primeiro boot)."""
         return resolve_recovery_hash(self.get_recovery_file_path())
 
+    def recovery_folder_ready(self) -> bool:
+        """Se já existe a pasta onde a credencial de recuperação é gravada."""
+        return os.path.isdir(os.path.dirname(self.get_recovery_file_path()))
+
     def ensure_recovery_hash(self) -> Tuple[str, bool]:
-        """Garante a existência do hash de recuperação. Devolve (hash, foi_gerado_agora)."""
-        return ensure_recovery_hash(self.get_recovery_file_path())
+        """Garante a existência do hash de recuperação. Devolve (hash, foi_gerado_agora).
+
+        Sem a pasta ainda, não gera: um hash só em memória não abriria o painel.
+        """
+        arquivo = self.get_recovery_file_path()
+        if not self.recovery_folder_ready() and not resolve_recovery_hash(arquivo):
+            return "", False
+        return ensure_recovery_hash(arquivo)
 
     def get_stored_credentials(self) -> Optional[Tuple[str, str]]:
         """Credenciais gravadas pela tela, ou None quando o ambiente é autoritativo."""
@@ -103,6 +144,15 @@ class Settings:
             recovery_hash=self.get_recovery_hash(),
         )
 
+    def is_recovery_credential(self, user: str, password: str) -> bool:
+        """A credencial de recuperação: `admin` com o valor em vigor."""
+        return is_recovery_credential(user, password, self.get_recovery_hash())
+
+    def get_local_user(self) -> str:
+        """O nome da conta local do painel: o gravado pela tela, senão o do ambiente."""
+        stored = self.get_stored_credentials()
+        return stored[0] if stored else (self.dashboard_user or "admin")
+
     def get_prefs_path(self) -> str:
         """Banco SQLite do painel, onde vivem preferencias e credenciais."""
         from .prefs import resolve_prefs_path
@@ -118,21 +168,26 @@ class Settings:
     def get_auth_file_path(self) -> str:
         """Return the filesystem path for persisted dashboard credentials."""
         base_dir = os.environ.get("DATA_DIR", "")
-        if not base_dir and self.db_path:
-            base_dir = os.path.dirname(self.db_path)
-        # O diretorio e CRIADO, nao contornado. No primeiro boot ele ainda nao
-        # existe -- o gateway e quem o cria ao subir -- e cair para $HOME
-        # gravava o banco de preferencias, com a senha do painel dentro, fora do
-        # volume de dados: a senha sumia ao recriar o container, e o painel
-        # voltava a pedir a credencial de recuperacao.
         if base_dir:
+            # Pasta indicada pelo operador: é nossa, e nasce aqui.
             try:
                 os.makedirs(base_dir, exist_ok=True)
             except OSError:
-                # Caminho somente leitura ou invalido: ai sim nao ha onde
-                # gravar, e $HOME e o unico lugar que resta.
                 base_dir = ""
-        if not base_dir or not os.path.isdir(base_dir):
+        elif self.db_path:
+            # A pasta do banco é do gateway, que a cria ao subir: criada aqui,
+            # com o usuário do sincronizador, ele não conseguia escrever nela.
+            # Enquanto não existe, o caminho já é este -- cair para $HOME
+            # gravava a senha do painel fora do volume de dados.
+            base_dir = os.path.dirname(self.db_path)
+            try:
+                os.stat(base_dir)
+            except FileNotFoundError:
+                # Preserva o caminho até que o gateway crie a pasta.
+                pass
+            except OSError:
+                base_dir = ""
+        if not base_dir or (os.path.exists(base_dir) and not os.path.isdir(base_dir)):
             base_dir = os.path.expanduser("~")
         return os.path.join(base_dir, ".dashboard_auth.json")
 
@@ -217,7 +272,9 @@ class Settings:
             os.path.join(host_home, ".gemini", "oauth_creds.json"),
             os.path.join(host_home, ".gemini", "jetski-standalone-oauth-token"),
             os.path.join(host_home, ".config", "antigravity", "jetski-standalone-oauth-token"),
-            "/root/.gemini/jetski-standalone-oauth-token",
+            # O caminho fixo é o HOME do processo dentro do container: com um
+            # HOST_HOME informado que não existe, ele também não é lido.
+            "/root/.gemini/jetski-standalone-oauth-token" if os.path.isdir(host_home) else "",
         ]
         valid_paths = [p for p in default_paths if p]
 
@@ -230,6 +287,10 @@ class Settings:
                 "/app/data/storage.sqlite",
                 os.path.join(host_home, ".9router", "data", "db", "data.sqlite"),
                 os.path.join(host_home, ".9router", "data.sqlite"),
+                # Native install of the original gateway (no DATA_DIR set).
+                os.path.join(host_home, ".9router", "db", "data.sqlite"),
+                # The Go rewrites, whose image sets DATA_DIR=/data.
+                "/data/db/data.sqlite",
                 os.path.join(host_home, ".omniroute", "data", "storage.sqlite"),
                 os.path.join(host_home, ".omniroute", "storage.sqlite"),
             ]
@@ -253,27 +314,37 @@ class Settings:
         d_pass = env_pass or ""
         auth_from_env = bool(d_pass)
 
-        sync_int = int(os.environ.get("SYNC_INTERVAL", "300"))
-        cron_int = int(os.environ.get("CRON_INTERVAL", str(sync_int)))
-        cron_on = os.environ.get("CRON_ENABLED", "1") not in ("0", "false", "no")
-        validate_on = os.environ.get("CREDENTIAL_CHECK_ENABLED", "1") not in ("0", "false", "no")
+        sync_int = _env_number("SYNC_INTERVAL", os.environ.get("SYNC_INTERVAL", "300"), 300)
+        cron_int = _env_number("CRON_INTERVAL", os.environ.get("CRON_INTERVAL", ""), sync_int)
+        # Liga-desliga lidos pelo mesmo critério: 1, true, yes e on ligam (em
+        # qualquer caixa); qualquer outra palavra desliga -- "False" e "OFF"
+        # deixavam o recurso ligado. Vazio vale como ausente: o padrão é ligado.
+        cron_on = _is_truthy(os.environ.get("CRON_ENABLED", "1").strip() or "1")
+        validate_on = _is_truthy(os.environ.get("CREDENTIAL_CHECK_ENABLED", "1").strip() or "1")
+        combos_on = _is_truthy(os.environ.get("COMBOS_SYNC_ENABLED", "1").strip() or "1")
 
         return cls(
             db_path=db_path,
             host_home=host_home,
             sync_interval=sync_int,
-            refresh_margin=int(os.environ.get("REFRESH_MARGIN", "900")),
-            enable_web=os.environ.get("ENABLE_WEB_DASHBOARD", "1") not in ("0", "false", "no"),
+            refresh_margin=_env_number("REFRESH_MARGIN", os.environ.get("REFRESH_MARGIN", "900"), 900),
+            enable_web=_is_truthy(os.environ.get("ENABLE_WEB_DASHBOARD", "1").strip() or "1"),
             web_host=os.environ.get("WEB_HOST", "0.0.0.0"),
-            web_port=int(os.environ.get("WEB_PORT", "9090")),
+            web_port=_env_number("WEB_PORT", os.environ.get("WEB_PORT", "9090"), 9090),
             router_url=os.environ.get("ROUTER_URL", "http://127.0.0.1:20128"),
+            router_api_key=os.environ.get("ROUTER_API_KEY", "").strip(),
             module=os.environ.get("MODULE", "all"),
             credential_paths=valid_paths,
             dashboard_user=d_user,
             dashboard_password=d_pass,
             cron_interval=cron_int,
             cron_enabled=cron_on,
+            combos_sync_enabled=combos_on,
             validate_credentials=validate_on,
-            validation_timeout=float(os.environ.get("CREDENTIAL_CHECK_TIMEOUT", "8")),
+            validation_timeout=_env_number(
+                "CREDENTIAL_CHECK_TIMEOUT", os.environ.get("CREDENTIAL_CHECK_TIMEOUT", "8"), 8.0, float
+            ),
             dashboard_auth_from_env=auth_from_env,
+            trusted_proxies=le_proxies_confiaveis(os.environ.get("TRUSTED_PROXIES", "")),
+            allowed_hosts=le_nomes_permitidos(os.environ.get("ALLOWED_HOSTS", "")),
         )

@@ -16,6 +16,7 @@ The source of these guides is [`docs/wiki/`](https://github.com/pathbit/9RTKSync
 | [Installation](Installation.md) | Docker Compose and local virtual environment |
 | [Docker Deployment](Docker-Deployment.md) | Docker run, Compose, Headroom, Caveman, Tunnel, Tailscale |
 | [Configuration](Configuration.md) | Every environment variable — the full headless contract |
+| [Gateway Variants](Gateway-Variants.md) | Forks and rewrites of 9Router: which ones work, and what to set for each |
 | [Dashboard](Dashboard.md) | The server-rendered panel, language switcher, cron logs |
 | [Authentication](Authentication.md) | Credentials, headless mode, break-glass recovery |
 | [Single Sign-On](Single-Sign-On.md) | Optional OIDC sign-in beside the local form, and how to get back in when the provider is down |
@@ -39,14 +40,15 @@ firing for that connection and the account 401s until someone re-authenticates b
 
 **Proactive OAuth renewal.** Google Antigravity and Gemini CLI tokens are refreshed before they
 expire, using a configurable margin (`REFRESH_MARGIN`, default 15 minutes). Credentials found on
-the host (`~/.gemini/`, `~/.config/antigravity/`) are picked up and synced into the gateway.
+the host (`~/.gemini/`, `~/.config/antigravity/`) are synced into the connection of the same
+account only (same e-mail or same refresh token). A host API key is reported, never written.
 
 **Rate-limit unlocking.** Expired `rateLimitedUntil` locks and stale `modelLock_*` entries are
 removed, and `backoffLevel` is reset, so a connection stops being skipped once its cooldown has
-actually passed.
+actually passed. A lock that is still running is left alone.
 
 **Local provider health.** Ollama, vLLM, LM Studio and any OpenAI-compatible local instance are
-probed for their model catalog. A local instance that stops answering is marked `unreachable`
+probed for their model catalog ([which addresses count as local](Dashboard.md#local-providers)). A local instance that stops answering shows as `Unreachable`
 instead of being assumed healthy.
 
 **Server-rendered dashboard.** Port `9090` inside the container (published on `9091`), bound to
@@ -57,39 +59,28 @@ queries the SQLite database.
 
 ## The sibling project
 
-If you run [OmniRoute](https://github.com/diegosouzapw/OmniRoute) instead of 9Router, use
+If you run [OmniRoute](https://github.com/cheaper-inference/OmniRoute) instead of 9Router, use
 [OmniRTKSync](https://github.com/pathbit/OmniRTKSync), which targets that gateway's relational
 schema. The two projects share the same dashboard, logging, authentication and configuration
-contract; only the database layer and the provider set differ.
+contract; only the database layer and the provider set differ. For a
+[LiteLLM](https://github.com/BerriAI/litellm) proxy there is a third sibling,
+[LiteLlmRTKSync](https://github.com/pathbit/LiteLlmRTKSync): it shares the authentication, session
+and logging code, but reads the proxy's administrative API and never writes to the gateway.
 
-Both synchronizers listen on **port 9090 inside their container**. The published host ports
-differ so they can run side by side: `9091` for 9RTKSync, `9092` for OmniRTKSync.
+The three synchronizers listen on **port 9090 inside their container**. The published host
+ports differ so they can run side by side: `9091` for 9RTKSync, `9092` for OmniRTKSync, `9093`
+for LiteLlmRTKSync.
 
 ---
 
 ## Signing in to the dashboard
 
-| | |
-| :--- | :--- |
-| **Address** | `http://localhost:9091` |
-| **User** | `admin` — or whatever `DASHBOARD_USER` says |
-| **Password** | the value you set in `DASHBOARD_PASSWORD` |
-
-There is **no factory password**: a fixed one shipped in an image is public the
-moment the image is. Set yours in `.env` before bringing the stack up.
-
-Brought it up without setting one? The container generated a recovery
-credential on first boot — read it and sign in as `admin`, then set a real
-password on the screen:
-
-```bash
-docker exec 9rtk-sync cat /app/data/db/.dashboard_recovery
-```
-
-Full detail in [Authentication](Authentication.md).
+**http://localhost:9091**, user `admin` (or `DASHBOARD_USER`). There is no factory
+password: set `DASHBOARD_PASSWORD` in `.env`, or sign in with the recovery credential generated on
+first boot. See [Authentication](Authentication.md).
 
 ## License
 
 MIT — see [LICENSE](https://github.com/pathbit/9RTKSync/blob/main/LICENSE).
 
-Built by [Pathbit](https://pathbit.co/).
+Built by [Pathbit](https://www.pathbit.com.br/).

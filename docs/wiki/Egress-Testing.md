@@ -59,8 +59,12 @@ the request:
 # 1. put the gateway on the bench network
 docker network connect 9rtk-egress-net <gateway-container>
 
-# 2. register the pool through the gateway's own API
-curl -s -X POST http://127.0.0.1:8081/api/proxy-pools \
+# 2. register the pool through the gateway's own API, with a session of its
+#    dashboard: without one, 9Router 0.6.5 answers 401 to the second request
+curl -s -c gateway.cookies -X POST http://127.0.0.1:8081/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"password":"<the gateway password>"}'
+curl -s -b gateway.cookies -X POST http://127.0.0.1:8081/api/proxy-pools \
   -H 'Content-Type: application/json' \
   -d '{"name":"bench","proxyUrl":"http://172.31.0.11:3128","isActive":true,"strictProxy":true}'
 
@@ -76,22 +80,41 @@ gateway fell back to direct.**
 
 ## What was measured here
 
-Against a running 9Router (read on 2026-09-12):
+Against 9Router 0.6.5 (measured on 2026-12-25). The bench of this page was not
+used: the gateway, a forward proxy and a fake provider as the referee ran on
+Docker networks with no way out, once on a private range (`10.78.34.0/24`) and
+once on a non-private one (`203.0.113.0/24`), and the results were the same on
+both. The two requests of step 2 were sent by a script, not by `curl`.
 
-- the pool binding works: `docker logs 9rtk-proxy-a` showed
-  `172.31.0.2 TCP_TUNNEL/200 CONNECT google.com:443`, where `172.31.0.2` is the
-  gateway's container;
-- the **pool test path** detects a dead proxy correctly:
-  `{"ok":false,"error":"Proxy test timed out"}`.
+- registering the pool: the gateway's `/api/proxy-pools` answered `401` without
+  a session and `201` with one, for the body shown above;
+- the pool binding works: with the proxy up, the referee saw the proxy's
+  address and the proxy logged a `CONNECT` coming from the gateway's container;
+- **`strictProxy` true, proxy stopped**: chat answered `503`,
+  `Proxy required but failed (strictProxy=true)`, after 21 to 51 seconds, in
+  all four rounds, and the referee saw no request;
+- **`strictProxy` false, proxy stopped**: chat answered `200` after 3 to 11
+  seconds, in all four rounds, and the referee saw the gateway's own address.
+  Nothing in the answer says that it went direct;
+- the **pool test path** detects a dead proxy:
+  `"ok":false`, `"error":"Proxy test timed out"`. It asks the proxy for
+  `google.com:443`, not for your provider, so on a bench with no way out it
+  fails with the proxy up as well. A failed test left the pool with
+  `isActive: false`. From then on, also with the proxy up again, a connection
+  bound to the strict pool answered `503`,
+  `Proxy required but none resolved (strictProxy=true)`, and one bound to the
+  non-strict pool was served direct.
 
-That second result is worth pausing on, because it is reassuring in a misleading
-way. The pool test says the right thing, so the operator concludes they are
-covered — while the **chat path** drops the `strictProxy` flag before it reaches
-the fetch layer and falls back to direct on failure. Reported upstream as
-[decolua/9router#4007](https://github.com/decolua/9router/issues/4007).
+An earlier reading of this page (2026-09-12, gateway version not recorded) had
+the **chat path** dropping the `strictProxy` flag and falling back to direct on
+failure, reported upstream as
+[decolua/9router#4007](https://github.com/decolua/9router/issues/4007). On
+0.6.5 that did not happen: with the flag on, chat stopped. The direct exit is
+what a pool with the flag off does, and the only trace was a line in the
+gateway's log (`[ProxyFetch] Proxy failed, falling back to direct`).
 
 So: **test the path that carries your traffic, not the one the dashboard offers
-you.** They are not the same code.
+you.** They do not ask the same question.
 
 ---
 
@@ -133,8 +156,9 @@ O passo 4 é o único que separa isolamento de aparência de isolamento.
 
 O script, como vem, dirige o `curl` — isso verifica a bancada. Para medir a
 decisão **do gateway**, configure o proxy nele e deixe-o fazer a requisição:
-conecte o container do gateway à rede da bancada, cadastre o pool pela API dele,
-vincule a uma conexão e acompanhe `docker logs -f 9rtk-proxy-a`.
+conecte o container do gateway à rede da bancada, cadastre o pool pela API dele
+(ela pede uma sessão do painel do gateway: sem sessão o 9Router 0.6.5 responde
+`401`), vincule a uma conexão e acompanhe `docker logs -f 9rtk-proxy-a`.
 
 Uma linha como `172.31.0.2 TCP_TUNNEL/200 CONNECT api.provider.com:443` é o
 endereço do container do gateway passando pelo proxy — o vínculo funciona.
@@ -144,18 +168,39 @@ atendida, o gateway caiu para saída direta.**
 
 ## O que foi medido aqui
 
-Contra um 9Router em execução (lido em 12/09/2026):
+Contra o 9Router 0.6.5 (medido em 25/12/2026). A bancada desta página não foi
+usada: o gateway, um proxy de encaminhamento e um provedor falso como árbitro
+rodaram em redes Docker sem saída, uma vez numa faixa privada (`10.78.34.0/24`)
+e outra numa não privada (`203.0.113.0/24`), e os resultados foram os mesmos
+nas duas. Os dois pedidos do cadastro foram enviados por um script, não pelo
+`curl`.
 
-- o vínculo do pool funciona: o log do proxy registrou
-  `172.31.0.2 TCP_TUNNEL/200 CONNECT google.com:443`;
-- o **caminho de teste do pool** detecta um proxy morto corretamente:
-  `{"ok":false,"error":"Proxy test timed out"}`.
+- cadastro do pool: o `/api/proxy-pools` do gateway respondeu `401` sem sessão
+  e `201` com sessão, para o corpo `{"name":…,"proxyUrl":…,"isActive":true,"strictProxy":true}`;
+- o vínculo do pool funciona: com o proxy no ar, o árbitro viu o endereço do
+  proxy e o proxy registrou um `CONNECT` vindo do container do gateway;
+- **`strictProxy` true, proxy parado**: o chat respondeu `503`,
+  `Proxy required but failed (strictProxy=true)`, depois de 21 a 51 segundos,
+  nas quatro rodadas, e o árbitro não viu pedido nenhum;
+- **`strictProxy` false, proxy parado**: o chat respondeu `200` depois de 3 a
+  11 segundos, nas quatro rodadas, e o árbitro viu o endereço do próprio
+  gateway. Nada na resposta diz que ela saiu direto;
+- o **caminho de teste do pool** detecta um proxy morto:
+  `"ok":false`, `"error":"Proxy test timed out"`. Ele pede ao proxy o
+  `google.com:443`, não o seu provedor, então numa bancada sem saída ele falha
+  também com o proxy no ar. Um teste que falhou deixou o pool com
+  `isActive: false`. Dali em diante, também com o proxy de volta, a conexão
+  vinculada ao pool estrito respondeu `503`,
+  `Proxy required but none resolved (strictProxy=true)`, e a vinculada ao pool
+  não estrito foi atendida direto.
 
-O segundo resultado merece atenção justamente por ser tranquilizador do jeito
-errado. O teste do pool responde certo, então o operador conclui que está
-protegido — enquanto o **caminho de chat** descarta a flag `strictProxy` antes de
-chegar à camada de fetch e cai para saída direta quando o proxy falha. Reportado
-em [decolua/9router#4007](https://github.com/decolua/9router/issues/4007).
+Uma leitura anterior desta página (12/09/2026, versão do gateway não anotada)
+trazia o **caminho de chat** descartando a flag `strictProxy` e caindo para
+saída direta quando o proxy falha, reportado em
+[decolua/9router#4007](https://github.com/decolua/9router/issues/4007). Na
+0.6.5 isso não aconteceu: com a flag ligada, o chat parou. A saída direta é o
+que faz o pool com a flag desligada, e o único rastro foi uma linha no log do
+gateway (`[ProxyFetch] Proxy failed, falling back to direct`).
 
 Ou seja: **teste o caminho que carrega o seu tráfego, não o que o painel
-oferece.** Não são o mesmo código.
+oferece.** Os dois não fazem a mesma pergunta.

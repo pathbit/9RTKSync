@@ -2,6 +2,8 @@
 
 *(Versão em português ao final.)*
 
+**Private OIDC providers.** By default, the dashboard connects directly to public HTTPS addresses. For an internal provider, set `OIDC_PRIVATE_ORIGINS` in the service environment to its exact origins, separated by commas (for example, `https://idp.internal:8443`). Include the scheme and any explicit port. Omit the path. Restart the service before testing. HTTP is limited to explicitly listed loopback origins.
+
 The panel has always had two doors, and single sign-on adds a third way of
 *creating a session* — not a third kind of session. The cookie handed out at the
 end of the federated flow is byte for byte the one the local form hands out
@@ -29,8 +31,9 @@ The optional dependency handles XML canonicalization and signature verification.
 
 ## The rule, end to end
 
-1. The sign-in screen keeps the local user-and-password form. It never
-   disappears — if the identity provider is down, nobody would get in.
+1. The sign-in screen keeps the local user-and-password form unless **Local
+   login** is turned off. Keep it on, so a dead identity provider does not lock
+   you out of the browser.
 2. When single sign-on is configured **and** the provider's discovery document
    answers, the screen also draws a **link** (never a form: the panel's own
    content policy declares `form-action 'self'`, and a form pointing outside is
@@ -44,7 +47,9 @@ The optional dependency handles XML canonicalization and signature verification.
    `azp`, `exp`, `iat` and `nonce` of the identity token; then the subject read
    from the user-information endpoint against the one in the token; then
    `email_verified`; then the allowlist.
-5. Only then is the session cookie issued, for the principal `sso:<e-mail>`.
+5. Only then is the session cookie issued, for the principal `sso:<e-mail>`. A local user name
+   of that form is refused when the panel credentials are saved.
+   The allowlist is read again on every request: a person removed from it, or single sign-on switched off, ends that person's open session at once.
 6. Every failure shows **one** message. Telling apart "wrong state" from "e-mail
    not allowed" tells an attacker how far they got; the detail goes to the
    internal log, which never carries the code or any token.
@@ -114,11 +119,12 @@ generic failure.
 
 Nothing here traps you outside the panel. In increasing order of bluntness:
 
-1. **The local form never leaves the screen.** Your panel user and password
-   still work, always.
+1. **The local form stays while Local login is on**, with your panel user and
+   password.
 2. **The recovery credential still works.** See [Authentication](Authentication.md).
-3. **The non-HTML door is untouched.** `curl`, cron and monitoring keep signing
-   in with Basic Auth, which never goes through single sign-on.
+3. **The non-HTML door stays open.** `curl`, cron and monitoring sign in with
+   Basic Auth, which never goes through single sign-on. With **Local login** off
+   it accepts only the recovery credential.
 4. **The button disappears on its own.** The sign-in screen asks the provider
    for its discovery document; when that fails the button is simply not drawn,
    and the failure is remembered for a minute so a dead provider cannot make
@@ -129,8 +135,8 @@ Nothing here traps you outside the panel. In increasing order of bluntness:
 6. **From the screen**: open Settings, set the provider to *Disabled*, type the
    panel password, save.
 
-One thing that looks like a bug and is not: signing out clears the **local**
-cookie only. Your session at the identity provider is still open, so clicking
+One thing that looks like a bug and is not: signing out ends the **panel**
+session only. Your session at the identity provider is still open, so clicking
 the provider button again comes back in without asking for a password. Federated
 sign-out is not implemented.
 
@@ -142,12 +148,16 @@ sign-out is not implemented.
 |---|---|---|
 | `/sso/oidc/iniciar` | the browser, from the sign-in screen | no — it is the session it exists to create |
 | `/sso/oidc/callback` | the browser, coming back from the provider | no — same reason |
+| `/sso/saml/iniciar` | the browser, from the sign-in screen | no — same reason |
+| `/sso/saml/acs` | the browser, posting the provider's assertion | no — same reason |
+| `/sso/saml/metadata` | the operator, to hand the service description to the provider | yes |
 | `/acoes/sso` | the settings screen | yes, **plus the current panel password** |
 
-The two public ones go through the same per-address attempt ceiling as the
-sign-in form, answer 404 while single sign-on is not configured and enabled, and
+The four public ones share a per-address attempt ceiling of their own, the size of
+the sign-in form's, answer 404 while single sign-on is not configured and enabled, and
 are declared with their reason in `tests/test_nada_sem_login.py`, which is the
-guard that refuses any new route escaping the session requirement.
+guard that refuses any new route escaping the session requirement. A page of another
+site that embeds one of the four public ones gets **403** and nothing is counted.
 
 Two details that are decisions, not accidents:
 
@@ -181,6 +191,8 @@ In Keycloak, create a SAML client with the panel entity ID at `/sso/saml/metadat
 
 # Em português
 
+**Provedores OIDC privados.** Por padrão, o painel se conecta diretamente a endereços HTTPS públicos. Para um provedor interno, defina `OIDC_PRIVATE_ORIGINS` no ambiente do serviço com as origens exatas separadas por vírgulas (por exemplo, `https://idp.interno:8443`). Inclua o protocolo e a porta explícita, sem o caminho. Reinicie o serviço antes do teste. HTTP só é aceito em origens de loopback listadas explicitamente.
+
 O painel sempre teve duas portas, e a entrada federada acrescenta uma terceira
 forma de **criar uma sessão** — não uma terceira espécie de sessão. O cookie
 entregue no fim do fluxo é exatamente o que o formulário local entrega hoje,
@@ -203,8 +215,9 @@ A dependência opcional trata a canonicalização e a verificação da assinatur
 
 ## A regra, de ponta a ponta
 
-1. A tela de entrada mantém o formulário local de usuário e senha. Ele nunca
-   sai — se o provedor de identidade cair, ninguém entraria.
+1. A tela de entrada mantém o formulário local de usuário e senha, a menos que
+   você desligue o **Login local**. Deixe-o ligado: é por ele que se entra no
+   navegador se o provedor de identidade cair.
 2. Quando há configuração completa **e** o documento de descoberta responde, a
    tela também desenha um **link** (nunca um formulário: a política de conteúdo
    do painel declara `form-action 'self'`, e um formulário apontando para fora é
@@ -217,7 +230,9 @@ A dependência opcional trata a canonicalização e a verificação da assinatur
    troca do código no provedor; `iss`, `aud`, `azp`, `exp`, `iat` e `nonce` do
    token de identidade; o identificador de conta lido do perfil contra o do
    token; o `email_verified`; e a lista de permissão.
-5. Só então o cookie de sessão é emitido, para `sso:<e-mail>`.
+5. Só então o cookie de sessão é emitido, para `sso:<e-mail>`. Um nome de usuário local nesse
+   formato é recusado ao salvar as credenciais do painel.
+   A lista é lida de novo a cada pedido: tirar a pessoa dela, ou desligar o acesso federado, encerra na hora a sessão que ela tinha aberta.
 6. Toda falha exibe **uma** frase. Distinguir "state errado" de "e-mail fora da
    lista" conta ao atacante até onde ele chegou; o detalhe vai para o log
    interno, que nunca carrega o código nem token nenhum.
@@ -279,11 +294,12 @@ poria um botão na tela levando a uma falha genérica.
 
 Nada aqui tranca você do lado de fora. Em ordem crescente de contundência:
 
-1. **O formulário local nunca sai da tela.** O seu usuário e senha continuam
-   valendo, sempre.
+1. **O formulário local fica enquanto o Login local estiver ligado**, com o
+   seu usuário e senha.
 2. **A credencial de recuperação continua valendo.** Veja [Authentication](Authentication.md).
-3. **A porta não-HTML está intocada.** `curl`, cron e monitoramento continuam
-   entrando por Basic Auth, que nunca passa pelo SSO.
+3. **A porta não-HTML continua aberta.** `curl`, cron e monitoramento entram
+   por Basic Auth, que nunca passa pelo SSO. Com o **Login local** desligado, ela
+   aceita só a credencial de recuperação.
 4. **O botão some sozinho.** A tela pergunta ao provedor pelo documento de
    descoberta; quando isso falha o botão simplesmente não é desenhado, e a falha
    fica memorizada por um minuto para que um provedor morto não faça cada tela de
@@ -294,8 +310,8 @@ Nada aqui tranca você do lado de fora. Em ordem crescente de contundência:
 6. **Pela tela**: abra Configurações, ponha o provedor em *Desligado*, digite a
    senha do painel e salve.
 
-Uma coisa que parece defeito e não é: "Sair" apaga só o cookie **local**. A sua
-sessão no provedor continua de pé, então clicar de novo no botão volta sem pedir
+Uma coisa que parece defeito e não é: "Sair" encerra só a sessão do **painel**.
+A sua sessão no provedor continua de pé, então clicar de novo no botão volta sem pedir
 senha. A saída federada não está implementada.
 
 ## As rotas
@@ -304,12 +320,16 @@ senha. A saída federada não está implementada.
 |---|---|---|
 | `/sso/oidc/iniciar` | o navegador, pela tela de entrada | não — é a sessão que ela existe para criar |
 | `/sso/oidc/callback` | o navegador, voltando do provedor | não — mesmo motivo |
+| `/sso/saml/iniciar` | o navegador, pela tela de entrada | não — mesmo motivo |
+| `/sso/saml/acs` | o navegador, entregando a asserção do provedor | não — mesmo motivo |
+| `/sso/saml/metadata` | o operador, para entregar a descrição do serviço ao provedor | sim |
 | `/acoes/sso` | a tela de configuração | sim, **e ainda a senha atual do painel** |
 
-As duas públicas passam pelo mesmo teto de tentativas por endereço do formulário
-de entrada, respondem 404 enquanto o SSO não estiver configurado e ligado, e
+As quatro públicas têm um teto próprio de tentativas por endereço, do tamanho do do
+formulário de entrada, respondem 404 enquanto o SSO não estiver configurado e ligado, e
 estão declaradas com o motivo em `tests/test_nada_sem_login.py`, que é a guarda
-que recusa qualquer rota nova escapando da exigência de sessão.
+que recusa qualquer rota nova escapando da exigência de sessão. A página de outro site
+que embute uma das quatro públicas recebe **403**, e nada é contado.
 
 Dois detalhes que são decisão, e não acaso:
 

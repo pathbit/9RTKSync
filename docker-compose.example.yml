@@ -2,7 +2,7 @@ name: 9rtksync-stack
 
 services:
   9rtk-router:
-    image: decolua/9router:latest
+    image: decolua/9router:0.6.5
     container_name: 9rtk-router
     hostname: 9rtk-router
     networks:
@@ -28,18 +28,16 @@ services:
       # recusa subir ate que as duas variaveis estejam definidas no .env.
       - INITIAL_PASSWORD=${INITIAL_PASSWORD:?defina INITIAL_PASSWORD no .env}
       - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET no .env (openssl rand -hex 32)}
-      - REQUIRE_API_KEY=false
-      # REQUIRE_LOGIN=false so e aceitavel porque a porta acima esta presa em
-      # 127.0.0.1. Ao expor 20128 na rede, mude para true.
-      - REQUIRE_LOGIN=false
+      # O login e a chave de API sao os ajustes requireLogin e requireApiKey do
+      # proprio gateway, ligados os dois num volume novo (docs/wiki/Remote-Access.md).
     volumes:
       - 9router_data:/app/data
 
   9rtk-sync:
     # Mesmo uid do gateway. Os dois compartilham o volume, e este servico
-    # cria db/ e logs/ no startup: rodando como root, esses diretorios
-    # nasciam com dono root e o 9router -- que roda como `node` (1000) --
-    # perdia a escrita no proprio volume, recusando o login com
+    # escreve nele: rodando como root, o que ele criasse ficava com dono root
+    # e o 9router -- que roda como `node` (1000) -- perdia a escrita no
+    # proprio volume, recusando o login com
     # "EACCES: permission denied, mkdir '/app/data/db/backups'".
     user: "1000:1000"
     image: ghcr.io/pathbit/9rtksync:latest
@@ -54,23 +52,38 @@ services:
       - "127.0.0.1:9091:9090"
     volumes:
       - 9router_data:/app/data
-      - ${HOME}:/root/host:ro
+      # Fora de /root: o usuario 1000 deste servico nao entra em /root (0700 na
+      # imagem), e uma pasta montada ali dentro nunca era lida.
+      - ${HOME}:/host:ro
       - 9rtksync_logs:/app/logs
     environment:
-      - HOST_HOME=/root/host
+      - HOST_HOME=/host
       - DB_PATH=/app/data/db/data.sqlite
       - ROUTER_URL=${ROUTER_URL:-http://9rtk-router:20128}
+      # Chave do gateway para ler o catalogo de modelos. Vazia = usa a chave
+      # ativa mais antiga guardada no banco do gateway.
+      - ROUTER_API_KEY=${ROUTER_API_KEY:-}
       - SYNC_INTERVAL=${SYNC_INTERVAL:-300}
       - REFRESH_MARGIN=${REFRESH_MARGIN:-900}
+      # OAuth clients for renewing Google accounts. Empty = the client of the login found on
+      # the host. In the gateway image: open-sse/providers/registry/{antigravity,gemini-cli}.js.
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - ANTIGRAVITY_CLIENT_ID=${ANTIGRAVITY_CLIENT_ID:-}
+      - ANTIGRAVITY_CLIENT_SECRET=${ANTIGRAVITY_CLIENT_SECRET:-}
+      - GEMINI_CLI_CLIENT_ID=${GEMINI_CLI_CLIENT_ID:-}
+      - GEMINI_CLI_CLIENT_SECRET=${GEMINI_CLI_CLIENT_SECRET:-}
       - CRON_ENABLED=${CRON_ENABLED:-1}
       # - CRON_INTERVAL=300        # herda SYNC_INTERVAL quando omitido
+      # 0 = o ciclo nao insere, nao altera e nao remove combo nenhum no gateway.
+      - COMBOS_SYNC_ENABLED=${COMBOS_SYNC_ENABLED:-1}
       - ENABLE_WEB_DASHBOARD=${ENABLE_WEB_DASHBOARD:-1}
       - WEB_PORT=${WEB_PORT:-9090}
       - DASHBOARD_USER=${DASHBOARD_USER:-admin}
       - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:-}
       # Credencial de emergencia (usuario 'admin' + este valor como senha).
-      # Se omitida, e gerada no primeiro boot e registrada no arquivo de log.
-      # - DASHBOARD_RECOVERY_HASH=
+      # Se omitida, e gerada no primeiro boot em .dashboard_recovery; o log diz onde ler.
+      - DASHBOARD_RECOVERY_HASH=${DASHBOARD_RECOVERY_HASH:-}
       # Validacao viva de credenciais: pergunta ao provedor se a chave ainda e
       # aceita, em vez de assumir que uma conexao esta saudavel por carregar uma
       # credencial. Anunciadas no .env.example e lidas pelo Settings, faltava
@@ -80,8 +93,12 @@ services:
       # Entrada federada (SSO). Vazia = o segredo do cliente e administrado pela
       # tela e gravado com modo 0600; preenchida = o ambiente vence e a tela
       # trava o campo. SSO_DISABLED=1 desliga o SSO sem tocar no banco.
+      - OIDC_PRIVATE_ORIGINS=${OIDC_PRIVATE_ORIGINS:-}
       - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
       - SSO_DISABLED=${SSO_DISABLED:-0}
+      # Atras de proxy reverso ou com nome proprio: ver .env.example.
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}
       - LOG_DIR=${LOG_DIR:-/app/logs}
       - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-30}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -98,18 +115,18 @@ services:
   #
   # Os dois servicos abaixo so existem quando voce pede o perfil:
   #   docker compose --profile tunel   up -d   # URL publica via Cloudflare
-  #   docker compose --profile tailnet up -d   # so quem esta na sua tailnet
+  #   docker compose --profile tailnet up -d   # no na sua tailnet (nada publicado)
   #
   # ANTES DE LIGAR QUALQUER UM DOS DOIS, leia docs/wiki/Remote-Access.md. O
-  # resumo: com a porta presa em 127.0.0.1, REQUIRE_LOGIN=false e aceitavel
-  # porque so a sua maquina alcanca. No instante em que um tunel sobe, esse
-  # raciocinio se inverte -- e o proprio painel do gateway avisa isso em
-  # vermelho ("Change the default dashboard password before activating the
-  # tunnel").
+  # resumo: grave uma senha na pagina Profile do painel do gateway e confira "Require
+  # login" e "Require API key" ligados nele antes de subir um tunel -- o
+  # proprio painel do gateway avisa ("Change the default dashboard password
+  # before activating the tunnel").
   9rtk-tunel:
-    # Um container em vez do botao do gateway: o botao instala o cloudflared
-    # DENTRO do container do gateway, que e efemero -- recriar a stack desfaz a
-    # instalacao. Aqui o tunel e uma peca declarada, que sobe e desce com o
+    # Um container em vez do botao do gateway: no 9Router 0.6.5 o botao baixa o
+    # cloudflared para a pasta de dados DENTRO do container do gateway, e nada
+    # no compose registra isso (lido nos arquivos da imagem; o botao nao foi
+    # acionado). Aqui o tunel e uma peca declarada, que sobe e desce com o
     # resto e deixa rastro no compose.
     image: cloudflare/cloudflared:latest
     container_name: 9rtk-tunel
@@ -119,11 +136,14 @@ services:
     # Sem TUNNEL_TOKEN: quick tunnel, URL aleatoria a cada subida, zero
     # configuracao, boa para uma demonstracao. Com TUNNEL_TOKEN de um tunel
     # nomeado: URL estavel e a possibilidade de por o Cloudflare Access na
-    # frente, que autentica ANTES de a requisicao chegar no gateway.
+    # frente, que autentica ANTES de a requisicao chegar no gateway. O destino
+    # passa a ser o configurado no tunel, na Cloudflare, e o token chega ao
+    # cloudflared pela variavel de ambiente, fora da linha de comando.
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN:-}
     command: >-
-      tunnel --no-autoupdate
-      ${TUNNEL_TOKEN:+run --token ${TUNNEL_TOKEN}}
-      ${TUNNEL_TOKEN:---url http://9rtk-router:20128}
+      tunnel --no-autoupdate --url http://9rtk-router:20128
+      ${TUNNEL_TOKEN:+run}
     networks:
       - 9rtksync-net
     depends_on:
@@ -136,11 +156,8 @@ services:
     image: tailscale/tailscale:latest
     container_name: 9rtk-tailnet
     # UNICA excecao a regra "container_name igual ao hostname" desta stack, e de
-    # proposito: o hostname deste container vira o NOME DO NO na tailnet, ou seja,
-    # o endereco que voce digita no navegador (http://9rtk:9090). Com
-    # `9rtk-tailnet` viraria http://9rtk-tailnet:9090 -- mais longo de
-    # digitar, e sem ganho nenhum, porque dentro da stack ninguem alcanca este
-    # container pelo nome: ele existe para expor o painel para FORA.
+    # proposito: o hostname deste container vira o nome do no na tailnet, e
+    # `9rtk` e mais curto que `9rtk-tailnet`.
     hostname: 9rtk
     profiles: ["tailnet"]
     restart: unless-stopped
@@ -153,8 +170,9 @@ services:
       - TS_AUTHKEY=${TS_AUTHKEY:-}
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=true
-      # Publica o painel e o gateway na tailnet, cada um na sua porta.
-      - TS_SERVE_CONFIG=/config/serve.json
+      # Este perfil so poe o no na tailnet: o painel e o gateway NAO ficam
+      # publicados nele. Publicar pede um serve config (TS_SERVE_CONFIG) com o
+      # arquivo montado, que este repositorio nao traz.
     volumes:
       - 9rtk_tailnet:/var/lib/tailscale
     networks:
@@ -166,7 +184,7 @@ services:
   # Code, Cursor, Windsurf) intermediando chamadas antes do gateway:
   #   docker compose --profile headroom up -d
   9rtk-headroom:
-    image: ghcr.io/headroomlabs-ai/headroom:latest
+    image: ghcr.io/headroomlabs-ai/headroom:0.46.0
     container_name: 9rtk-headroom
     hostname: 9rtk-headroom
     profiles: ["headroom"]
@@ -174,8 +192,15 @@ services:
     ports:
       - "127.0.0.1:8787:8787"
     environment:
-      - UPSTREAM_URL=http://9rtk-router:20128
-      - PORT=8787
+      # A imagem escuta só no loopback; a porta publicada no host é só 127.0.0.1.
+      - HEADROOM_HOST=0.0.0.0
+      - HEADROOM_PORT=8787
+      - HEADROOM_ALLOW_UNAUTHENTICATED_BIND=1
+      # Para onde vai o tráfego: sem isto, direto aos fornecedores.
+      - OPENAI_TARGET_API_URL=http://9rtk-router:20128
+      - ANTHROPIC_TARGET_API_URL=http://9rtk-router:20128
+      # A imagem envia estatísticas de uso ao fabricante, a menos que isto diga não.
+      - HEADROOM_BEACON=off
     networks:
       - 9rtksync-net
     depends_on:
