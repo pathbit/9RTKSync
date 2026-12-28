@@ -482,6 +482,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
 
         if rota_inicial == "/sso/saml/acs":
+            # Public only while single sign-on is on, like the other /sso/ routes.
+            if self.recusa_rota_desconhecida(rota_inicial):
+                return
             self.recebe_saml()
             return
 
@@ -1316,7 +1319,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         issuer = str(dados.get("issuer") or "").strip()
         client_id = str(dados.get("client_id") or "").strip()
         base_url = str(dados.get("base_url") or "").strip()
-        ok, msg = sso.testar_conexao_oidc(issuer, client_id, base_url=base_url)
+        ok, msg = sso.testar_conexao_oidc(
+            issuer, client_id, base_url=base_url, lang=self.resolve_language()
+        )
         self.respond_json(
             json.dumps({"ok": ok, "mensagem": msg}, ensure_ascii=False).encode("utf-8")
         )
@@ -1332,7 +1337,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         sso_url = str(dados.get("saml_idp_sso_url") or dados.get("idp_sso_url") or "").strip()
         cert = str(dados.get("saml_idp_cert") or dados.get("idp_cert") or "").strip()
         base_url = str(dados.get("base_url") or "").strip()
-        ok, msg = sso.testar_conexao_saml(entity_id, sso_url, cert, base_url=base_url)
+        ok, msg = sso.testar_conexao_saml(
+            entity_id, sso_url, cert, base_url=base_url, lang=self.resolve_language()
+        )
         self.respond_json(
             json.dumps({"ok": ok, "mensagem": msg}, ensure_ascii=False).encode("utf-8")
         )
