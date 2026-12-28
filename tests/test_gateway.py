@@ -97,9 +97,9 @@ class TestDatabase(unittest.TestCase):
                     )
 
     def test_upsert_combos_no_unique_constraint_violation(self):
-        # Simulate initial insertion with combo_arsenal_supremo
+        # Simulate initial insertion with combo_supreme
         combos_list = [
-            ("combo_arsenal_supremo", "arsenal-supremo", "llm", json.dumps(["model1", "model2"]))
+            ("combo_supreme", "arsenal-supremo", "llm", json.dumps(["model1", "model2"]))
         ]
         inserted = upsert_combos(self.db_path, combos_list)
         self.assertEqual(inserted, 1)
