@@ -7,7 +7,7 @@ from .config import Settings
 from .daemon import SyncEngine, run_daemon
 from .identity import GATEWAY_NAME, PRODUCT_NAME
 from .gateway import db_permission_error, db_is_usable, get_all_combos, get_all_connections
-from .logs import setup_logging
+from .logs import earlier_release_log, setup_logging
 from .prefs import settle_language
 
 
@@ -220,7 +220,8 @@ def main():
 
     # Before anything writes to the data folder or opens the preference database.
     record_language = settle_language(
-        settings.get_prefs_path(), settings.get_recovery_file_path(), settings.get_auth_file_path())
+        settings.get_prefs_path(), settings.get_recovery_file_path(), settings.get_auth_file_path(),
+        earlier_release_log(settings.db_path))
     recovery_ready = announce_recovery(settings, logger)
 
     if args.once:
