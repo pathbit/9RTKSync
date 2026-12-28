@@ -21,12 +21,12 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-# SAML2 nao sai com a biblioteca padrao: a assinatura e sobre canonicalizacao
-# exclusiva 1.0 (o `canonicalize` do xml.etree e C14N 2.0, outro algoritmo), nao
-# ha verificacao RSA na stdlib, e amarrar a referencia da assinatura ao elemento
-# efetivamente lido -- a defesa contra o deslocamento da assercao na arvore -- e
-# trabalho de biblioteca. Extra opcional: quem so usa OIDC nao carrega nada, e o
-# codigo importa a biblioteca dentro da funcao.
+# SAML2 cannot be done with the standard library: the signature is over exclusive
+# canonicalization 1.0 (xml.etree's `canonicalize` is C14N 2.0, a different
+# algorithm), there is no RSA verification in the stdlib, and tying the signature
+# reference to the element actually read -- the defense against moving the
+# assertion around the tree -- is library work. Optional extra: whoever only uses
+# OIDC loads nothing, and the code imports the library inside the function.
 saml = ["python3-saml>=1.16"]
 test = [
     "docker>=7.0.0",
@@ -49,9 +49,9 @@ where = ["src"]
 [tool.setuptools.package-data]
 "*" = ["locales/*.json"]
 
-# A suite tem de rodar sem depender de `pip install -e`. Sem isto, o repo
-# que por acaso tem uma instalacao editavel na maquina passa e o irmao
-# reprova na coleta -- com o mesmo codigo. Foi o que aconteceu aqui.
+# The suite has to run without relying on `pip install -e`. Without this, the
+# repo that happens to have an editable install on the machine passes and the
+# sibling fails at collection -- with the same code. That is what happened here.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

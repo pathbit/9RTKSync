@@ -1,14 +1,14 @@
-"""Regressões da terceira rodada de revisão automática do PR.
+"""Regressions from the third round of automated review of the PR.
 
-O que cada grupo protege, em uma frase:
+What each group protects, in one sentence:
 
-- a trava de rate limit é um **prazo**, e uma trava vencida deixava a conexão
-  amarela para sempre porque nada apagava a marca;
-- uma instância local recém-criada dizia "ativa" sem nunca ter sido sondada;
-- o painel anunciava "instância inalcançável" para um catálogo vazio que o
-  ciclo acabara de gravar como ativo;
-- `lastRefreshAt` era lido pelo painel e nenhum provider o escrevia, então
-  "última renovação" mostrava o horário da última *verificação*.
+- the rate-limit lock is a **deadline**, and an expired lock left the connection
+  yellow forever because nothing erased the mark;
+- a newly created local instance said "active" without ever having been probed;
+- the dashboard announced "instance unreachable" for an empty catalog that the
+  cycle had just written as active;
+- `lastRefreshAt` was read by the dashboard and no provider wrote it, so
+  "last refresh" showed the time of the last *check*.
 """
 
 import json
@@ -112,7 +112,7 @@ class TestDashboardMatchesTheDatabase(unittest.TestCase):
 
 
 class TestRefreshStamp(unittest.TestCase):
-    """O ciclo carimba `lastRefreshAt` só quando houve renovação de verdade."""
+    """The cycle stamps `lastRefreshAt` only when there was a real refresh."""
 
     def cycle(self, renewed: bool):
         import os
@@ -173,12 +173,12 @@ if __name__ == "__main__":
 
 
 class TestProbeSentence(unittest.TestCase):
-    """Um 400 prova que a autenticação passou; a frase tem de dizer isso.
+    """A 400 proves authentication passed; the sentence has to say so.
 
-    A sonda envia corpo vazio de propósito: o provedor só reclama do corpo
-    depois de aceitar a chave. A classificação está certa há tempo, mas a
-    frase "API key accepted by the provider (HTTP 400)" fazia o painel
-    parecer errado justamente quando estava certo.
+    The probe sends an empty body on purpose: the provider only complains about the
+    body after it accepts the key. The classification has been right for a while, but
+    the sentence "API key accepted by the provider (HTTP 400)" made the dashboard
+    look wrong precisely when it was right.
     """
 
     def messages(self, state, detail):

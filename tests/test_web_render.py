@@ -1,4 +1,4 @@
-"""Testes da renderização server-side do dashboard."""
+"""Tests of the server-side rendering of the dashboard."""
 
 import base64
 import json
@@ -16,7 +16,7 @@ from nine_rtksync.config import Settings
 from nine_rtksync.models import ConnectionRecord
 from nine_rtksync import render, web as web_server
 
-# Faixas de emoji que não podem aparecer na interface (o padrão é fonte de ícones).
+# Emoji ranges that cannot show up in the interface (the standard is an icon font).
 EMOJI_PATTERN = re.compile(
     "[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U00002B00-\U00002BFF\U0001F1E6-\U0001F1FF]"
 )
@@ -48,7 +48,7 @@ class TestRenderHelpers(unittest.TestCase):
         self.assertEqual(render.format_duration(90000), "1d 1h")
 
     def test_every_health_status_has_a_badge_and_a_translation(self):
-        """Trava o acoplamento: o modelo devolve codigos que o render precisa conhecer."""
+        """Pins the coupling: the model returns codes that render needs to know."""
         from nine_rtksync import i18n
 
         produced = {"active", "expiring_soon", "expired", "rate_limited", "no_expiration", "unknown"}
@@ -72,7 +72,7 @@ class TestRenderHelpers(unittest.TestCase):
         self.assertEqual(render.esc("<script>alert(1)</script>"), "&lt;script&gt;alert(1)&lt;/script&gt;")
 
     def test_refresh_reason_explains_why_nothing_was_renewed(self):
-        """O caso real: 24 min restantes com margem de 15 min não renova — e isso precisa ficar visível."""
+        """The real case: 24 min left with a 15 min margin is not refreshed — and that needs to be visible."""
         now_ms = int(time.time() * 1000)
         conn = make_conn("antigravity", "Google Antigravity Pro", {
             "accessToken": "tok",
@@ -109,7 +109,7 @@ class TestRenderHelpers(unittest.TestCase):
         self.assertIn("não expira", render.render_refresh_reason(apikey, 900, "pt"))
 
     def test_local_instance_reason_reports_models(self):
-        """O Ollama local precisa aparecer como local, com os modelos que serve."""
+        """The local Ollama needs to show up as local, with the models it serves."""
         local = make_conn("openai-compatible-chat-ollama-local", "Ollama Local Host", {
             "apiKey": "fachada",
             "baseUrl": "http://localhost:11434/v1",
@@ -120,10 +120,10 @@ class TestRenderHelpers(unittest.TestCase):
         self.assertIn("2 model(s)", render.render_refresh_reason(local, 900, "en"))
 
     def test_unreachable_local_instance_is_reported(self):
-        # Quem diz que a instancia nao respondeu e a sonda, gravada em
-        # testStatus. Um catalogo vazio sozinho nao prova queda nenhuma:
-        # instalacao nova, de pe e sem modelo baixado responde 200 com lista
-        # vazia, e anuncia-la como inalcancavel contradizia o proprio ciclo.
+        # What says that the instance did not answer is the probe, stored in
+        # testStatus. An empty catalog alone does not prove any outage: a new
+        # installation, up and with no model downloaded, answers 200 with an empty
+        # list, and announcing it as unreachable contradicted the cycle itself.
         local = make_conn("ollama-local", "Ollama Local", {
             "apiKey": "k", "baseUrl": "http://localhost:11434/v1",
             "testStatus": "unreachable",
@@ -181,7 +181,7 @@ class TestDashboardMarkup(unittest.TestCase):
         self.assertIn("jquery@3", page)
 
     def test_data_is_embedded_server_side(self):
-        """A página chega pronta: nada de buscar dados do banco pelo navegador."""
+        """The page arrives ready: no fetching of database data by the browser."""
         page = self._page()
         self.assertIn("Google Antigravity Pro", page)
         self.assertIn("Groq Cloud PathBit", page)
@@ -197,13 +197,13 @@ class TestDashboardMarkup(unittest.TestCase):
 
     def test_refresh_controls_are_present(self):
         page = self._page()
-        # "Atualizar" saiu da barra: recarregar e rodar o ciclo viraram um botão
-        # só ("Sync now"). A rota continua servida para quem a tenha salva.
-        self.assertIn('action="/logout"', page)              # botão Sair
-        # Sincronizar dispara pelo agendador, para que a execucao manual
-        # apareca no historico junto com as automaticas.
-        self.assertIn('action="/actions/cron"', page)   # Sincronizar agora
-        self.assertIn('action="/actions/cron"', page)          # Executar ciclo
+        # "Refresh" left the bar: reloading and running the cycle became a single button
+        # ("Sync now"). The route is still served for whoever has it saved.
+        self.assertIn('action="/logout"', page)              # Sign out button
+        # Sync fires through the scheduler, so that the manual run shows up in the
+        # history along with the automatic ones.
+        self.assertIn('action="/actions/cron"', page)   # Sync now
+        self.assertIn('action="/actions/cron"', page)          # Run cycle
         self.assertIn('action="/actions/test-gateway"', page)
 
     def test_security_banner_appears_only_with_default_password(self):
@@ -231,7 +231,7 @@ class TestDashboardMarkup(unittest.TestCase):
         page = self._page(connections=[local])
         self.assertIn("http://localhost:11434/v1", page)
         self.assertIn("llama3.2:3b", page)
-        self.assertIn("bi-hdd-network me-1", page)  # tipo renderizado como Local
+        self.assertIn("bi-hdd-network me-1", page)  # type rendered as Local
 
     def test_cron_history_details_are_available(self):
         page = self._page(cron={
@@ -281,7 +281,7 @@ class TestDashboardMarkup(unittest.TestCase):
 
 
 class TestDashboardOverHttp(unittest.TestCase):
-    """Verifica o SSR de ponta a ponta, com o servidor real no ar."""
+    """Checks the SSR end to end, with the real server up."""
 
     @classmethod
     def setUpClass(cls):
@@ -356,7 +356,7 @@ if __name__ == "__main__":
 
 
 class TestRemainingValidity(unittest.TestCase):
-    """Um token OAuth nunca e ilimitado: sem validade legivel, o dado esta faltando."""
+    """An OAuth token is never unlimited: without a readable expiry, the data is missing."""
 
     def build(self, payload):
         return ConnectionRecord(

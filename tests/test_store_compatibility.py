@@ -2,11 +2,11 @@
 
 It can be another project's store, a corrupt file, or a database without the
 connections table. Against those the cycle ended in a raw SQLite message after
-having tried the combos, and the panel said the database was fine.
+having tried the combos, and the dashboard said the database was fine.
 
-``banco_utilizavel`` answers before anything is read or written: whether the
-file opens as SQLite and has the ``providerConnections`` table with the columns
-the synchronizer uses, and a short reason when it does not.
+``db_is_usable`` answers before anything is read or written: whether the file
+opens as SQLite and has the ``providerConnections`` table with the columns the
+synchronizer uses, and a short reason when it does not.
 
 Every secret in this file is fake.
 """
@@ -44,7 +44,7 @@ FAMILY_SCHEMA = """
 """
 
 # Another project's store: the same kind of data under other names. It even has
-# combos and an active key, which the panel used to show and to send.
+# combos and an active key, which the dashboard used to show and to send.
 FOREIGN_SCHEMA = """
     CREATE TABLE provider_connections (id TEXT PRIMARY KEY, provider TEXT, name TEXT,
         access_token TEXT, refresh_token TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT);
@@ -381,7 +381,7 @@ class TestTheCommandLine(StoreCase):
 
 class TestThePanelSaysTheStoreIsNotOk(StoreCase):
     def load(self):
-        """The panel data with the network replaced; returns it and the bearers sent."""
+        """The dashboard data with the network replaced; returns it and the bearers sent."""
         sent = []
 
         def answer(request, timeout=None):

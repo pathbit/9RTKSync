@@ -91,11 +91,10 @@ class SyncEngine:
 
     def __init__(self, settings: Settings):
         self.settings = settings
-        # O botao da tela e o cron chamam esta mesma instancia, e o servidor web
-        # atende cada requisicao em uma thread. Duas passagens simultaneas leem e
-        # regravam o mesmo JSON de conexao de forma independente: duas renovacoes
-        # OAuth concorrentes podem sobrescrever um token recem-rotacionado. Uma
-        # execucao por vez.
+        # The button on the screen and cron call this same instance, and the web server
+        # serves each request on a thread. Two simultaneous passes read and rewrite the
+        # same connection JSON independently: two concurrent OAuth refreshes can
+        # overwrite a freshly rotated token. One run at a time.
         self._sync_lock = threading.Lock()
         self.discovery = HostDiscoveryEngine(
             host_home=settings.host_home,
@@ -171,11 +170,11 @@ class SyncEngine:
                 log_msg("ERROR", json_state)
                 return {"success": False, "error": json_state}
 
-            # O gateway cria o banco ao ser usado pela primeira vez. Ate la,
-            # o arquivo nao existir e o estado NORMAL de uma stack recem
-            # subida -- nao uma falha. Relatar como erro pintava o painel de
-            # vermelho no primeiro minuto de uso e ensinava o operador a
-            # ignorar o indicador, que e o oposto do que ele serve.
+            # The gateway creates the database when it is first used. Until then, the file
+            # not existing is the NORMAL state of a freshly started stack -- not a failure.
+            # Reporting it as an error painted the dashboard red in the first minute of use
+            # and taught the operator to ignore the indicator, which is the opposite of what
+            # it is for.
             log_msg("INFO", f"Aguardando o gateway criar o banco em: {self.settings.db_path}")
             return {"success": True, "waiting_for_gateway": True,
                     "total_connections": 0, "refreshed": 0, "normalized": 0,
@@ -304,20 +303,16 @@ class SyncEngine:
                             log_msg("STATUS", f"[{conn.provider} · {conn.name}] {note}")
                             conn_detail["actions"].append(note)
 
-                        # Gravar e contar sao decisoes separadas. Sondagem de
-                        # chave e de instancia local muda a linha (horario da
-                        # verificacao, catalogo, estado) sem renovar nada: se o
-                        # mesmo booleano decidisse os dois, ou o painel relia
-                        # linha velha, ou o ciclo anunciava renovacao que nao
-                        # houve.
+                        # Writing and counting are separate decisions. Probing a key or a local
+                        # instance changes the row (check time, catalog, state) without refreshing
+                        # anything: if the same boolean decided both, either the dashboard re-read a
+                        # stale row, or the cycle announced a refresh that never happened.
                         saved = True
                         if refreshed_data:
                             if renewed:
-                                # Carimbar aqui, e nao dentro de cada provider,
-                                # faz qualquer handler futuro ja nascer certo. O
-                                # painel lia `lastRefreshAt` e nenhum provider o
-                                # escrevia, entao "ultima renovacao" mostrava na
-                                # verdade o horario da ultima verificacao.
+                                # Stamping here, and not inside each provider, makes any future handler start
+                                # out right. The dashboard read `lastRefreshAt` and no provider wrote it, so
+                                # "last refresh" actually showed the time of the last check.
                                 refreshed_data["lastRefreshAt"] = datetime.now(
                                     timezone.utc
                                 ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -346,9 +341,9 @@ class SyncEngine:
                 if denied:
                     return denied
                 log_msg("FAILURE", f"[{conn.provider} · {conn.name}] {step} error: {e}")
-                # Sem isto a excecao some do resumo: o agendador marca o
-                # ciclo como bem-sucedido e o historico da tela nao
-                # mostra a falha que acabou de acontecer.
+                # Without this the exception vanishes from the summary: the scheduler marks the
+                # cycle as successful and the screen history does not show the failure that has
+                # just happened.
                 summary.setdefault("errors", []).append(
                     f"[{conn.provider} · {conn.name}] {e}"
                 )
@@ -370,9 +365,9 @@ class SyncEngine:
         if stopped:
             return stopped
 
-        # O agendador deriva o resultado do ciclo de summary["success"]. Sem
-        # isto, um provider que levantou excecao aparecia no historico e o ciclo
-        # ainda era anunciado como bem-sucedido.
+        # The scheduler derives the cycle result from summary["success"]. Without this,
+        # a provider that raised an exception showed up in the history and the cycle was
+        # still announced as successful.
         summary["success"] = not summary.get("errors")
         return summary
 
@@ -380,8 +375,8 @@ class SyncEngine:
 def run_daemon(settings: Settings, pending_request: Optional[Callable[[], bool]] = None):
     """Run the continuous daemon loop with signal handling and optional web server.
 
-    `pendente` is called once a second until it returns True: what has to wait for
-    the gateway to create its database folder.
+    `pending_request` is called once a second until it returns True: what has to
+    wait for the gateway to create its database folder.
     """
     engine = SyncEngine(settings)
     running = True

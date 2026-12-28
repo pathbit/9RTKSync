@@ -1,16 +1,17 @@
-"""A saída de rede de cada conta precisa aparecer na tela.
+"""Each account's network egress has to show on the screen.
 
-O risco de bloqueio não vem de várias sessões na mesma conta — os provedores
-convivem com isso — e sim de **várias contas saindo pelo mesmo endereço**, que
-é o estado natural de um gateway com todas elas cadastradas. O modelo já sabia
-calcular esse vínculo e nada no painel o mostrava, então o operador só
-descobriria o problema depois do provedor.
+The risk of being blocked does not come from several sessions on the same account
+— providers live with that — but from **several accounts leaving through the same
+address**, which is the natural state of a gateway with all of them registered.
+The model already knew how to compute that link and nothing on the dashboard
+showed it, so the operator would only find out about the problem after the
+provider did.
 
-Estes testes fixam duas decisões:
+These tests pin down two decisions:
 
-- compartilhar o endereço só vira aviso a partir da **segunda** conta: sozinha,
-  ela é a única dona daquele IP e não há o que sinalizar;
-- o painel é somente leitura — quem roteia a requisição é o gateway.
+- sharing the address only becomes a warning from the **second** account on:
+  alone, it is the only owner of that IP and there is nothing to flag;
+- the dashboard is read-only — the gateway is what routes the request.
 """
 
 import json
@@ -55,21 +56,21 @@ class TestBindingIsShown(unittest.TestCase):
     def test_two_accounts_on_the_gateway_address_raise_a_warning(self):
         h = self.html([shared_connection("Conta A"), shared_connection("Conta B")])
         self.assertIn("divide o endereço do gateway", h)
-        # bg-warning-subtle, e nao text-bg-warning-subtle: a segunda NAO existe
-        # no Bootstrap 5.3.3 (so ha text-bg-warning, sem o sufixo), entao o
-        # badge renderizava sem fundo nenhum -- texto solto onde devia haver
-        # destaque. O teste travava a classe inexistente e por isso o defeito
-        # atravessou verde.
+        # bg-warning-subtle, not text-bg-warning-subtle: the latter does NOT exist in
+        # Bootstrap 5.3.3 (there is only text-bg-warning, without the suffix), so the
+        # badge rendered with no background at all -- loose text where there should be
+        # a highlight. The test pinned the nonexistent class, and so the defect went
+        # through green.
         self.assertIn("bg-warning-subtle", h, "o estado que importa precisa se destacar")
 
     def test_a_single_account_sharing_is_not_a_warning(self):
-        # Uma conta sozinha e a unica dona daquele IP: nao ha nada a alertar.
+        # A lone account is the only owner of that IP: there is nothing to warn about.
         h = self.html([shared_connection("Conta unica")])
         self.assertIn("única conta", h)
         self.assertNotIn("bg-warning-subtle", h)
 
     def test_a_bound_account_does_not_count_toward_the_warning(self):
-        # Duas contas, mas so uma compartilha: ainda nao ha duas no mesmo IP.
+        # Two accounts, but only one shares: there are not yet two on the same IP.
         h = self.html([bound_connection("Conta A", "pool-a"), shared_connection("Conta B")])
         self.assertNotIn("divide o endereço do gateway", h)
 
@@ -78,7 +79,7 @@ class TestBindingIsShown(unittest.TestCase):
         self.assertIn("3", h)
 
     def test_a_local_instance_has_no_egress_mark(self):
-        # Instancia local nao sai para o provedor: a marca nao se aplica.
+        # A local instance does not go out to the provider: the mark does not apply.
         local = connection(
             "Ollama",
             provider="openai-compatible-chat-ollama-local",
@@ -92,7 +93,7 @@ class TestBindingIsShown(unittest.TestCase):
 
 class TestDashboardNeverWrites(unittest.TestCase):
     def test_the_pool_name_is_escaped(self):
-        # O nome vem do banco do gateway: tratar como texto, nunca como HTML.
+        # The name comes from the gateway database: treat it as text, never as HTML.
         h = render.render_connections_table(
             [bound_connection("Conta", '<img src=x onerror=alert(1)>')], refresh_margin=900, lang="pt"
         )

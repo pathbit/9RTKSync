@@ -1,6 +1,6 @@
 # ==============================================================================
 # 9RTKSync: 9Router Universal Token & Connection Sync
-# Imagem oficial baseada em Python 3.14 Alpine
+# Official image based on Python 3.14 Alpine
 # ==============================================================================
 
 FROM python:3.14-alpine
@@ -12,13 +12,13 @@ LABEL org.opencontainers.image.source="https://github.com/pathbit/9RTKSync"
 
 WORKDIR /app
 
-# Criação obrigatória e isolada do Virtual Environment
+# Required, isolated creation of the Virtual Environment
 RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 ENV VIRTUAL_ENV="/opt/venv"
 
-# Build opcional para o painel atuar como Service Provider SAML 2.0.
-# As versões de lxml e xmlsec abaixo usam a mesma libxml2 em ARM64 e AMD64.
+# Optional build so the dashboard can act as a SAML 2.0 Service Provider.
+# The lxml and xmlsec versions below use the same libxml2 on ARM64 and AMD64.
 ARG ENABLE_SAML=0
 RUN if [ "$ENABLE_SAML" = "1" ]; then \
       pip install --no-cache-dir --only-binary=:all: python3-saml==1.16.0 lxml==6.1.3 xmlsec==1.3.18 && \
@@ -38,13 +38,13 @@ ENV ENABLE_WEB_DASHBOARD=1
 COPY src/ /app/src/
 COPY pyproject.toml README.md LICENSE /app/
 
-# Instalação do pacote dentro do virtual environment
+# Install the package inside the virtual environment
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -e .
 
-# Criado na imagem, com o dono que o compose usa: um volume nomeado herda o
-# dono do diretorio que cobre. Sem isto ele nasce root e o processo (uid 1000)
-# nao consegue escrever o proprio log.
+# Created in the image, with the owner compose uses: a named volume inherits the
+# owner of the directory it covers. Without this it is born owned by root and the
+# process (uid 1000) cannot write its own log.
 RUN mkdir -p /app/logs && chown -R 1000:1000 /app/logs
 
 EXPOSE 9090

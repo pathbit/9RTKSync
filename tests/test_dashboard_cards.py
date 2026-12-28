@@ -1,18 +1,18 @@
-"""Os seis cartões existem, sempre, e na mesma ordem dos painéis irmãos.
+"""The six cards exist, always, and in the same order as the sibling dashboards.
 
-A regra do dono é uma só: "as telas têm cards diferentes entre LiteLlmRTKSync,
-OmniRTKSync e etc, tem que ter todos os cards iguais". O que pode mudar é o
-CONTEÚDO; a existência e a ordem, não.
+The owner's rule is a single one: "the screens have different cards between
+LiteLlmRTKSync, OmniRTKSync and so on, they all have to have the same cards".
+What may change is the CONTENT; the existence and the order may not.
 
-Isto já quebrou uma vez em silêncio: este painel listava conexões e combos e não
-tinha "chaves virtuais" nem "modelos cadastrados", enquanto o LiteLlmRTKSync
-tinha os dois e nenhum dos outros. Ninguém viu no diff — cada repositório,
-sozinho, parecia coerente. Quem descobriu foi quem abriu as três telas lado a
-lado.
+This has broken once in silence: this dashboard listed connections and combos and
+had no "virtual keys" or "registered models", while LiteLlmRTKSync had both and
+none of the others. Nobody saw it in the diff — each repository, on its own,
+looked coherent. The one who found it was whoever opened the three screens side
+by side.
 
-Quando o gateway não tem o dado, o cartão continua na tela com o estado vazio
-explicando por quê. É por isso que a guarda confere o cartão VAZIO também: a
-tentação, ao portar, é esconder o que não tem dado.
+When the gateway does not have the data, the card stays on the screen with the
+empty state explaining why. That is why the guard checks the EMPTY card too: the
+temptation, when porting, is to hide what has no data.
 """
 
 import unittest
@@ -22,25 +22,25 @@ from nine_rtksync.i18n import LANGUAGES, translate
 from nine_rtksync.models import ConnectionRecord, VirtualKeyRecord
 from nine_rtksync import render
 
-# A ordem acordada para os três painéis. A chave é o título traduzido de cada
-# cartão, porque é isso que o operador vê.
+# The agreed order for the three dashboards. The key is the translated title of
+# each card, because that is what the operator sees.
 CARD_ORDER = (
-    "gateway.title",       # 1. Conexão com o gateway
-    "cron.title",          # 2. Agendador
-    "connections.title",   # 3. Conexões monitoradas
-    "keys.title",          # 4. Chaves virtuais
-    "models.title",        # 5. Modelos cadastrados
-    "combos.title",        # 6. Combos de resiliência
+    "gateway.title",       # 1. Gateway connection
+    "cron.title",          # 2. Scheduler
+    "connections.title",   # 3. Monitored connections
+    "keys.title",          # 4. Virtual keys
+    "models.title",        # 5. Registered models
+    "combos.title",        # 6. Resilience combos
 )
 
 
 def card_header(key, lang):
-    """O título como ele aparece no CABEÇALHO do cartão, e não em qualquer lugar.
+    """The title as it appears in the card HEADER, not just anywhere.
 
-    Procurar só pelo texto traduzido acusa o lugar errado: "Chaves de API" é
-    também o rótulo de um cartão de métrica lá no topo, que vem antes de todos
-    os seis e faria a ordem parecer trocada. O que identifica o cabeçalho é o
-    ícone imediatamente antes do texto.
+    Searching only for the translated text blames the wrong place: "API keys" is also
+    the label of a metric card up at the top, which comes before all six and would
+    make the order look swapped. What identifies the header is the icon right before
+    the text.
     """
     return f'aria-hidden="true"></i>{translate(key, lang)}'
 
@@ -82,7 +82,7 @@ class TheSixCards(unittest.TestCase):
         )
 
     def test_without_data_the_card_is_empty_instead_of_vanishing(self):
-        """Estado vazio honesto é melhor que assimetria — e o vazio diz por quê."""
+        """An honest empty state is better than asymmetry — and the empty state says why."""
         html = page("pt")
         self.assertIn(translate("keys.title", "pt"), html)
         self.assertIn(translate("keys.empty", "pt"), html)
@@ -90,7 +90,7 @@ class TheSixCards(unittest.TestCase):
         self.assertIn(translate("models.empty", "pt"), html)
 
     def test_empty_catalog_says_which_of_three_reasons_applies(self):
-        """"Nenhum modelo" e "não deu para perguntar" não podem desenhar igual."""
+        """"No models" and "could not ask" must not be drawn the same way."""
         without_key = page("pt", models_state="no_key")
         self.assertIn(translate("models.no_key", "pt"), without_key)
 
@@ -115,7 +115,7 @@ class VirtualKeys(unittest.TestCase):
         self.assertIn(translate("keys.disabled", "pt"), html)
 
     def test_issue_date_fills_the_last_renewal_column(self):
-        """Chave virtual não se renova: o único carimbo que ela tem é o de emissão."""
+        """A virtual key is not renewed: the only timestamp it has is the issue one."""
         html = render.render_keys_table([self.key()], "pt")
         self.assertIn("13/09 20:21", html)
 
@@ -142,7 +142,7 @@ class RegisteredModels(unittest.TestCase):
         return fetch_gateway_models("http://gw:20128", "chave", opener=lambda *a, **k: FakeHttpResponse(body))
 
     def test_combos_are_not_listed_in_the_model_catalog(self):
-        """Ele já tem cartão próprio: contá-lo aqui faria a contagem mentir."""
+        """It already has its own card: counting it here would make the count lie."""
         state, entries = self.read()
         self.assertEqual(state, "ok")
         self.assertEqual([e["id"] for e in entries],
@@ -170,7 +170,7 @@ class RegisteredModels(unittest.TestCase):
         by_id = {m.id: m for m in models}
         self.assertEqual(by_id["groq/llama-3.3-70b"].health_status, "invalid")
         self.assertEqual(by_id["groq/llama-3.3-70b"].connection_name, "Groq Cloud PathBit")
-        # Sem conexão dona, não se inventa veredito nenhum.
+        # With no owning connection, no verdict is made up.
         self.assertEqual(by_id["gemini/gemini-3.8-flash"].health_status, "not_checked")
 
     def test_the_table_has_the_same_seven_columns_as_siblings(self):
@@ -184,11 +184,11 @@ class RegisteredModels(unittest.TestCase):
         )
 
     def test_a_large_catalog_is_paginated_by_ten(self):
-        """Paginar substituiu o corte fixo em 150 linhas.
+        """Pagination replaced the fixed cut at 150 rows.
 
-        Truncar em silêncio mentia sobre o tamanho do catálogo, e truncar
-        avisando ("mostrando 150 de 550") deixava as outras 400 linhas
-        inalcançáveis. Dez por página mostra menos e não esconde nada.
+        Truncating in silence lied about the size of the catalog, and truncating with a
+        notice ("showing 150 of 550") left the other 400 rows unreachable. Ten per page
+        shows less and hides nothing.
         """
         html = render.render_models_table(self.catalog(25), "pt")
         self.assertEqual(html.count('<div class="modal fade"'), 10,
@@ -202,12 +202,12 @@ class RegisteredModels(unittest.TestCase):
 
 
 class NoSecretOnScreen(unittest.TestCase):
-    """O material do token não pode chegar à página por nenhum dos cartões novos."""
+    """Token material must not reach the page through any of the new cards."""
 
     def test_virtual_key_token_is_never_rendered(self):
         secret = "sk-SEGREDO-QUE-NAO-PODE-VAZAR"
-        # Mesmo que alguém passe a linha inteira do banco, incluindo a coluna
-        # `key` que get_all_api_keys não lê, nada dela chega ao HTML.
+        # Even if someone passes the whole database row, including the `key` column that
+        # get_all_api_keys does not read, none of it reaches the HTML.
         key = VirtualKeyRecord.from_row(
             {"id": "uuid-1", "name": "ponte", "key": secret, "isActive": True}
         )

@@ -38,7 +38,7 @@ class LocalProvider(BaseProvider):
         Returns ``(models, error)``. An **empty error means the instance
         answered**, even with an empty catalog: a freshly installed Ollama with
         no model pulled is online, and reporting it as unreachable would light
-        up the panel for a service that is working.
+        up the dashboard for a service that is working.
         """
         if not base_url:
             return [], "baseUrl not declared on the connection"
@@ -89,8 +89,8 @@ class LocalProvider(BaseProvider):
                 last_error = str(e)
                 continue
 
-            # Chegar aqui significa resposta HTTP valida e JSON parseavel: o
-            # servico esta de pe, tendo modelo ou nao.
+            # Getting here means a valid HTTP response and parseable JSON: the service is
+            # up, with or without a model.
             answered = True
             models = self._extract_model_names(payload)
             if models:
@@ -126,18 +126,18 @@ class LocalProvider(BaseProvider):
         # A rateLimitedUntil that is still running is the gateway's cooldown and
         # stays where it is; the normalizer already removes the expired ones.
 
-        # Discover the models the local instance serves, so the panel can show them.
+        # Discover the models the local instance serves, so the dashboard can show them.
         # An envelope is never a bearer: a keyless connection is probed without one.
         api_key = "" if credential_is_protected(conn.api_key) else conn.api_key or ""
         models, probe_error = self.discover_models(conn.base_url or "", api_key)
         now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
-        # Erro vazio significa que a instancia respondeu -- com catalogo cheio ou
-        # vazio. Uma instalacao recem-feita, sem modelo baixado, esta no ar.
+        # An empty error means the instance responded -- with a full or empty catalog.
+        # A freshly made install, with no model downloaded, is up.
         if models or not probe_error:
-            # Inclui o caso de esvaziar: uma instancia que tinha modelos e
-            # passou a nao ter precisa deixar de exibi-los, senao a tela mostra
-            # para sempre um catalogo que nao existe mais.
+            # Includes the case of emptying: an instance that had models and now has none
+            # must stop showing them, otherwise the screen shows forever a catalog that no
+            # longer exists.
             if data.get("discoveredModels") != models:
                 data["discoveredModels"] = models
                 modified = True
@@ -178,8 +178,8 @@ class LocalProvider(BaseProvider):
                 data["lastTested"] = now_iso
                 modified = True
 
-        # Uma sondagem local nunca renova credencial: ela descobre catalogo e
-        # estado. O primeiro elemento e a contagem de renovacao do ciclo, entao
-        # aqui e sempre False; o dado segue para ser gravado assim mesmo.
+        # A local probe never refreshes a credential: it discovers catalog and state.
+        # The first element is the refresh count of the cycle, so here it is always
+        # False; the data goes on to be written anyway.
         return False, data if modified else None, messages
 

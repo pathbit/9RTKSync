@@ -1,14 +1,15 @@
-"""Gateway recém-subido não é falha.
+"""A gateway that has just come up is not a failure.
 
-O gateway cria o banco quando é usado pela primeira vez. Entre subir a stack e
-cadastrar a primeira conexão, o arquivo simplesmente não existe — e isso é o
-estado normal de quem acabou de instalar, não um erro.
+The gateway creates the database when it is used for the first time. Between
+bringing the stack up and registering the first connection, the file simply does
+not exist — and that is the normal state of someone who has just installed, not
+an error.
 
-Relatar como falha pintava o painel de vermelho no primeiro minuto de uso, com
-um `ERRO: db_not_found` no histórico do agendador. O efeito colateral é pior
-que o susto: ensina o operador a ignorar o indicador de erro, que é justamente
-o que precisa continuar significando alguma coisa quando algo quebrar de
-verdade.
+Reporting it as a failure painted the dashboard red in the first minute of use,
+with an `ERROR: db_not_found` in the scheduler history. The side effect is worse
+than the scare: it teaches the operator to ignore the error indicator, which is
+precisely the one that needs to go on meaning something when something really
+breaks.
 """
 
 import os
@@ -35,13 +36,13 @@ class TestMissingDbIsNotAFailure(unittest.TestCase):
         )
 
     def test_it_says_it_is_waiting_rather_than_staying_silent(self):
-        # Silencio seria pior que o erro: o operador precisa saber POR QUE o
-        # painel esta vazio.
+        # Silence would be worse than the error: the operator needs to know WHY the
+        # dashboard is empty.
         self.assertTrue(self.cycle_without_db().get("waiting_for_gateway"))
 
     def test_the_summary_still_has_the_shape_the_panel_expects(self):
-        # O painel le estes campos sem verificar existencia; faltar qualquer um
-        # trocaria o aviso amigavel por um KeyError na renderizacao.
+        # The dashboard reads these fields without checking that they exist; missing any
+        # of them would trade the friendly notice for a KeyError during rendering.
         digest = self.cycle_without_db()
         for field_name in ("total_connections", "refreshed", "details", "timestamp"):
             self.assertIn(field_name, digest)

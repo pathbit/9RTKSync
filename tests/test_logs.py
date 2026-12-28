@@ -1,4 +1,4 @@
-"""Testes do log persistente em arquivo, rotação e expurgo por idade."""
+"""Tests of the persistent log file, rotation and purge by age."""
 
 import os
 import tempfile
@@ -56,9 +56,9 @@ class TestLogRetention(unittest.TestCase):
         self.assertEqual(removed, 1)
         self.assertFalse(os.path.exists(old))
         self.assertTrue(os.path.exists(recent))
-        # O arquivo ativo nunca e apagado, mesmo que a data de modificacao seja antiga.
+        # The active file is never deleted, even if its modification date is old.
         self.assertTrue(os.path.exists(active))
-        # Arquivos de outros servicos no mesmo diretorio ficam intactos.
+        # Files of other services in the same directory are left intact.
         self.assertTrue(os.path.exists(unrelated))
 
     def test_purge_respects_a_longer_configured_retention(self):
@@ -117,7 +117,7 @@ class TestLogSetup(unittest.TestCase):
         self.assertEqual(len(stream_handlers), 1)
 
     def test_unwritable_directory_does_not_break_startup(self):
-        # Um caminho impossivel de criar nao pode derrubar o sincronizador.
+        # A path that is impossible to create cannot take down the synchronizer.
         impossible = "/proc/nao-pode-criar/logs"
         with unittest.mock.patch.dict(os.environ, {"LOG_DIR": impossible, "LOG_TO_STDOUT": "0"}, clear=True):
             logger = logs.setup_logging()

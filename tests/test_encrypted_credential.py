@@ -1,11 +1,12 @@
-"""Credencial que não conseguimos ler não é credencial inválida.
+"""A credential we cannot read is not an invalid credential.
 
-O gateway pode guardar a credencial cifrada em repouso (`enc:v1:<iv>:<cifra>:<tag>`).
-Lendo o campo cru do banco, o sincronizador mandava o texto cifrado para o
-provedor, levava a recusa esperada e concluía "inválida" -- gravando isso de
-volta no banco do gateway, que passava a exibir em vermelho uma conta que
-ninguém chegou a testar. Não saber ler é um estado diferente de saber que está
-ruim, e só um dos dois justifica mandar o usuário reautenticar.
+The gateway may keep the credential encrypted at rest
+(`enc:v1:<iv>:<cipher>:<tag>`). Reading the raw field from the database, the
+synchronizer sent the ciphertext to the provider, got the expected refusal and
+concluded "invalid" -- writing that back into the gateway database, which then
+showed in red an account nobody had actually tested. Not being able to read is a
+different state from knowing it is bad, and only one of the two justifies asking
+the user to reauthenticate.
 """
 
 import unittest
@@ -51,7 +52,7 @@ class EncryptedCredential(unittest.TestCase):
         self.assertIn("encrypted at rest", r.detail)
 
     def test_sends_no_request_with_an_encrypted_value(self):
-        """A sonda não pode sequer sair: mandar o cifrado é o que sujava o painel."""
+        """The probe must not even go out: sending ciphertext is what polluted the dashboard."""
         was_called = []
 
         def opener(*a, **k):
@@ -63,7 +64,7 @@ class EncryptedCredential(unittest.TestCase):
         self.assertEqual(was_called, [])
 
     def test_plaintext_credential_is_still_probed(self):
-        """A guarda não pode calar a validação de quem está legível."""
+        """The guard must not silence validation for what is readable."""
         was_sent = []
 
         def opener(req, timeout=None):

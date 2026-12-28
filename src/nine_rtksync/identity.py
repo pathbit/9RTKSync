@@ -1,88 +1,91 @@
-"""Tudo o que diferencia este painel dos irmãos, e nada além disso.
+"""All that sets this dashboard apart from its siblings, and nothing more.
 
-Os três sincronizadores -- 9RTKSync, OmniRTKSync e LiteLlmRTKSync -- são a
-mesma aplicação. O que muda entre eles é cor, nome, logo, identidade visual e
-com quem cada um conversa. Este arquivo é a fronteira: depois dele, nenhum outro
-módulo do pacote escreve uma cor em hexadecimal, o nome do produto, o nome do
-gateway, o prefixo de container ou o ícone da marca. Quem precisar de um desses
-valores importa daqui.
+The three synchronizers -- 9RTKSync, OmniRTKSync and LiteLlmRTKSync -- are the
+same application. What changes between them is color, name, logo, visual
+identity and whom each one talks to. This file is the border: past it, no other
+module of the package writes a hex color, the product name, the gateway name,
+the container prefix or the brand icon. Whoever needs one of these values
+imports it from here.
 
-A fronteira existe para poder ser verificada. `tests/test_identity_isolation.py`
-varre o pacote inteiro e reprova qualquer literal de identidade fora deste
-arquivo; `tests/test_siblings_identical.py` compara byte a byte os módulos comuns
-com os dos irmãos ao lado. Sem este arquivo os dois testes seriam impossíveis:
-a divergência ficaria diluída em vinte e três arquivos, onde ninguém a vê.
+The border exists so it can be checked. `tests/test_identity_isolation.py`
+sweeps the whole package and fails on any identity literal outside this file;
+`tests/test_siblings_identical.py` compares the common modules byte by byte
+with those of the siblings next door. Without this file both tests would be
+impossible: the divergence would be diluted across twenty-three files, where
+nobody sees it.
 
-Sem NENHUM import interno, de propósito: qualquer módulo pode importar daqui sem
-risco de ciclo, inclusive os que o próprio `i18n` usa.
+With NO internal import, on purpose: any module can import from here without
+risk of a cycle, including the ones `i18n` itself uses.
 """
 
-# Nome do produto, como aparece na aba, no cabeçalho do painel e no `User-Agent`.
+# Product name, as it appears in the tab, the dashboard header and the `User-Agent`.
 PRODUCT_NAME = "9RTKSync"
 
-# O gateway com quem este produto conversa, no texto que o operador lê.
+# The gateway this product talks to, in the text the operator reads.
 GATEWAY_NAME = "9Router"
 
-# O mesmo gateway como slug, na coluna "Provedor" da tabela de chaves virtuais:
-# quem emitiu a chave foi o próprio gateway, e deixar a célula vazia
-# desalinharia a tabela das outras duas, que usam a mesma casca.
+# The same gateway as a slug, in the "Provider" column of the virtual keys
+# table: the gateway itself issued the key, and leaving the cell empty would
+# misalign this table with the other two, which use the same shell.
 GATEWAY_PROVIDER = "9router"
 
-# Prefixo dos containers desta pilha (`9rtk-app`, `9rtk-gateway`, ...).
+# Prefix of this stack's containers (`9rtk-app`, `9rtk-gateway`, ...).
 CONTAINER_PREFIX = "9rtk-"
 
-# Portas padrão. `config.py` continua lendo o ambiente: isto é só o valor de
-# fábrica, não uma segunda fonte de verdade.
+# Default ports. `config.py` still reads the environment: this is only the
+# factory value, not a second source of truth.
 DASHBOARD_PORT = 8081
 METRICS_PORT = 9091
 
-# Ícone da marca, do conjunto Bootstrap Icons. Nunca emoji.
+# Brand icon, from the Bootstrap Icons set. Never emoji.
 PRODUCT_ICON = "bi-lightning-charge-fill"
 
-# Desenho do ícone da aba: o(s) elemento(s) <path> de dentro do <g>. A moldura
-# (viewBox, rect, transform) é comum aos três e fica em render.py. Vai o markup
-# inteiro, e não só o atributo `d`, porque um dos irmãos desenha com dois
-# <path>: guardar só o `d` faria o template do favicon deixar de ser o mesmo
-# texto nos três.
+# Drawing of the tab icon: the <path> element(s) inside the <g>. The frame
+# (viewBox, rect, transform) is common to all three and lives in render.py. The
+# whole markup goes here, not just the `d` attribute, because one of the
+# siblings draws with two <path>: keeping only `d` would make the favicon
+# template stop being the same text in all three.
 FAVICON_GLYPH = (
     "<path d='M11.251.068a.5.5 0 0 1 .227.58L9.677 6.5H13a.5.5 0 0 1 .364.843l-8 "
     "8.5a.5.5 0 0 1-.842-.49L6.323 9.5H3a.5.5 0 0 1-.364-.843l8-8.5a.5.5 0 0 1 .615-.09z'/>"
 )
 
-# Fundo do favicon, já escapado para caber numa data URI. É o token `--surface`,
-# e não o `--bg`: o ícone é um cartão sobre a aba, não o fundo da página.
+# Favicon background, already escaped to fit in a data URI. It is the
+# `--surface` token, not `--bg`: the icon is a card on the tab, not the page
+# background.
 FAVICON_COLOR = "%23102422"
 
-# Os nove papéis cromáticos. Existem nos três painéis com valores diferentes;
-# o que NÃO pode mudar é o conjunto de papéis, porque um token a mais é um
-# componente que só um painel sabe desenhar. Os tokens estruturais (`--text` e
-# os `--bs-*` que fazem o Bootstrap obedecer) ficam em `render.py` com o mesmo
-# valor nos três: não são identidade.
+# The nine color roles. They exist in all three dashboards with different
+# values; what must NOT change is the set of roles, because one extra token is a
+# component only one dashboard knows how to draw. The structural tokens
+# (`--text` and the `--bs-*` that make Bootstrap obey) stay in `render.py` with
+# the same value in all three: they are not identity.
 PALETTE = {
-    "--bg": "#091413",          # fundo da página
-    "--surface": "#102422",     # cartão
-    "--surface-2": "#16302d",   # cabeçalho de cartão, chip
-    "--line": "#1e413d",        # borda
-    "--accent": "#2fb8a4",      # ação primária
-    "--accent-2": "#57d6c4",    # ação secundária, realce
-    "--brand-a": "#12806f",     # marca, início do gradiente
-    "--brand-b": "#2fb8a4",     # marca, fim do gradiente
-    "--text-dim": "#9fb8b3",    # texto secundário
+    "--bg": "#091413",          # page background
+    "--surface": "#102422",     # card
+    "--surface-2": "#16302d",   # card header, chip
+    "--line": "#1e413d",        # border
+    "--accent": "#2fb8a4",      # primary action
+    "--accent-2": "#57d6c4",    # secondary action, highlight
+    "--brand-a": "#12806f",     # brand, gradient start
+    "--brand-b": "#2fb8a4",     # brand, gradient end
+    "--text-dim": "#9fb8b3",    # secondary text
 }
 
-# Nomes dos cookies. Levam o slug do produto para que os três painéis possam
-# rodar no mesmo navegador, no mesmo loopback, sem um derrubar a sessão do outro.
+# Cookie names. They carry the product slug so the three dashboards can run in
+# the same browser, on the same loopback, without one dropping the other's session.
 SESSION_COOKIE_NAME = "9rtksync_session"
 STATE_COOKIE_NAME = "9rtksync_sso_state"
 
-# As duas chaves de tradução que dependem do que ESTE gateway faz. O catálogo de
-# `i18n.py` é o mesmo texto nos três irmãos; estas duas não podiam ser, porque o
-# 9Router e o OmniRoute renovam credencial OAuth e o LiteLLM apenas inspeciona --
-# não há OAuth para renovar lá. Chamar os três de "agendador de renovação"
-# deixaria um deles mentindo na tela.
+# The two translation keys that depend on what THIS gateway does. The catalog
+# in `i18n.py` is the same text in all three siblings; these two could not be,
+# because 9Router and OmniRoute refresh OAuth credentials and LiteLLM only
+# inspects -- there is no OAuth to refresh there. Calling all three a "renewal
+# scheduler" would leave one of them lying on the screen.
 #
-# Ficam aqui, e não no catálogo, porque este é o arquivo onde mora o que muda de
-# produto para produto. O `i18n.py` sobrepõe estas por cima das comuns.
+# They stay here, and not in the catalog, because this is the file where what
+# changes from product to product lives. `i18n.py` lays these on top of the
+# common ones.
 PRODUCT_LABELS = {
     "en": {
         "cron.title": "Renewal scheduler",

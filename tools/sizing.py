@@ -1,32 +1,32 @@
 #!/usr/bin/env python3
-"""Resolve a formula de dimensionamento com os numeros medidos e arbitrados.
+"""Solves the sizing formula with the measured and the chosen numbers.
 
-Entradas medidas -- instantaneo congelado, reproduzivel pelo comando abaixo
-nesta maquina, enquanto o Claude Code guardar os arquivos daquele periodo:
+Measured inputs -- a frozen snapshot, reproducible with the command below on
+this machine, as long as Claude Code keeps the files of that period:
 
     python3 tools/measure_agent_usage.py --until 2026-09-13T02:00:00Z
 
-Entradas ARBITRADAS, nao medidas: `CONCURRENCY` e `SLACK`. Nao ha medicao por
-tras delas -- sao valores escolhidos aqui para variar e mostrar a sensibilidade
-da formula. Este script nao e fonte desses dois numeros; e o lugar onde eles
-foram arbitrados. Meca os seus.
+CHOSEN inputs, not measured: `CONCURRENCY` and `SLACK`. There is no measurement
+behind them -- they are values picked here to vary and show the formula's
+sensitivity. This script is not a source for those two numbers; it is the place
+where they were picked. Measure yours.
 """
 
 import math
 
-# --- medido: perfil de UMA sessao ativa de agente (recorte de 2026-09-13T02:00Z) ---
+# --- measured: profile of ONE active agent session (cut of 2026-09-13T02:00Z) ---
 PROFILES = {
     "median": {"rate_per_hour": 206, "billable_input": 3914, "output": 723, "total_input": 88442},
     "p90": {"rate_per_hour": 342, "billable_input": 7668, "output": 1351, "total_input": 205437},
 }
 
-# --- publicado: teto por tier da API, linhas Opus 5 / Sonnet 5 ---
-# FONTE: https://platform.claude.com/docs/en/api/rate-limits - lido em 2026-09-12.
-# Repare que isto e teto POR MINUTO (RPM/ITPM/OTPM), nao capacidade de janela:
-# na API a pergunta e se a rajada estoura o limite por minuto, e nao quanto cabe
-# num periodo de reset. Alem disso o ITPM da API ignora leitura de cache, o que
-# o medidor de uma assinatura Pro/Max nao faz -- por isso as duas metades deste
-# script usam unidades diferentes de proposito.
+# --- published: API cap per tier, Opus 5 / Sonnet 5 rows ---
+# SOURCE: https://platform.claude.com/docs/en/api/rate-limits - read on 2026-09-12.
+# Note that this is a PER MINUTE cap (RPM/ITPM/OTPM), not window capacity: on
+# the API the question is whether the burst blows the per-minute limit, not how
+# much fits in a reset period. Besides, the API ITPM ignores cache reads, which
+# the meter of a Pro/Max subscription does not do -- that is why the two halves
+# of this script use different units on purpose.
 API_TIERS = {
     "Start": {"rpm": 1_000, "itpm": 2_000_000, "otpm": 400_000},
     "Build": {"rpm": 5_000, "itpm": 5_000_000, "otpm": 1_000_000},
@@ -34,19 +34,19 @@ API_TIERS = {
 }
 
 TEAM_SIZES = [3, 12, 40]
-# ARBITRADO, nao medido: nao existe medicao de concorrencia por tras destes
-# valores. Estao aqui para mostrar a sensibilidade da formula, e por isso sao
-# tres. Quem citar este script como fonte de `c` esta citando um palpite.
+# CHOSEN, not measured: there is no concurrency measurement behind these
+# values. They are here to show the formula's sensitivity, and that is why there
+# are three. Whoever cites this script as the source of `c` is citing a guess.
 CONCURRENCY = [0.4, 0.6, 1.0]
-# ARBITRADO: folga operacional, decisao de quem opera, nao resultado de medicao.
+# CHOSEN: operating slack, the operator's decision, not a measurement result.
 SLACK = 0.30
-# PUBLICADO: janela de reset de 5 h da Anthropic.
-# FONTE: https://support.claude.com/en/articles/11049741-what-is-the-max-plan
+# PUBLISHED: Anthropic's 5 h reset window.
+# SOURCE: https://support.claude.com/en/articles/11049741-what-is-the-max-plan
 WINDOW_HOURS = 5
 
 
 def burst_demand(team_size, concurrency, profile, slack=SLACK):
-    """Demanda por minuto: e o teto que estoura primeiro."""
+    """Demand per minute: it is the cap that blows first."""
     simultaneous = team_size * concurrency
     rpm = simultaneous * profile["rate_per_hour"] / 60 * (1 + slack)
     return simultaneous, rpm, rpm * profile["billable_input"], rpm * profile["output"]

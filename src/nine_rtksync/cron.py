@@ -1,4 +1,4 @@
-"""Motor de agendamento em background (CronScheduler) do painel."""
+"""Background scheduling engine (CronScheduler) of the dashboard."""
 
 import threading
 import time
@@ -10,10 +10,10 @@ from .logs import get_logger
 
 
 def _extract_log_lines(res: Any) -> List[str]:
-    """Extrai as acoes registradas pelo motor de sincronizacao neste ciclo.
+    """Extracts the actions the sync engine recorded in this cycle.
 
-    Guarda so o que explica o resultado — erro, renovacao, auto-cura. Um ciclo
-    sem nada a fazer devolve lista vazia, e a tela mostra isso como tal.
+    Keeps only what explains the result — error, refresh, auto-heal. A cycle with
+    nothing to do returns an empty list, and the screen shows it as such.
     """
     if not isinstance(res, dict):
         return [f"Resultado inesperado do motor: {res!r}"]
@@ -34,7 +34,7 @@ def _extract_log_lines(res: Any) -> List[str]:
 
 
 class CronScheduler:
-    """Agendador em background da renovacao continua de contas OAuth e da saude das conexoes."""
+    """Background scheduler for continuous OAuth account refresh and connection health."""
 
     def __init__(
         self,
@@ -52,7 +52,7 @@ class CronScheduler:
         self._wake = threading.Event()
         self._lock = threading.Lock()
 
-        # Metricas de execucao
+        # Execution metrics
         self.total_runs = 0
         self.total_renewals = 0
         self.last_run_at: Optional[str] = None
@@ -61,7 +61,7 @@ class CronScheduler:
         self.history: List[Dict[str, Any]] = []
 
     def start(self):
-        """Sobe a thread de cron em background."""
+        """Starts the cron thread in the background."""
         with self._lock:
             if self.is_running:
                 return
@@ -73,7 +73,7 @@ class CronScheduler:
             self._thread.start()
 
     def stop(self):
-        """Encerra a thread de cron sem violencia."""
+        """Stops the cron thread gently."""
         with self._lock:
             self.is_running = False
             self._stop_event.set()
@@ -81,14 +81,14 @@ class CronScheduler:
         self._wake.set()
 
     def trigger_now(self) -> Dict[str, Any]:
-        """Dispara um ciclo de sincronizacao agora, de forma sincrona."""
+        """Runs a sync cycle now, synchronously."""
         entry = self._execute_cycle(reason="manual_trigger")
-        # The panel shows the next run a full interval from now: the loop waits that long.
+        # The dashboard shows the next run a full interval from now: the loop waits that long.
         self._wake.set()
         return entry
 
     def get_status(self) -> Dict[str, Any]:
-        """Retrato detalhado do agendador para a API e para o painel."""
+        """Detailed snapshot of the scheduler for the API and the dashboard."""
         with self._lock:
             return {
                 "active": self.is_running,

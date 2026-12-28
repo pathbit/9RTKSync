@@ -1,8 +1,8 @@
-"""Um HOST_HOME informado vale como está: se a pasta não existe, nada do host é lido.
+"""A HOST_HOME that was given counts as it is: if the folder does not exist, nothing of the host is read.
 
-Antes, a descoberta caía em silêncio para `/root/host`, `/host` ou a pasta
-pessoal do processo: num volume não montado, ou que o usuário do container não
-consegue atravessar, ela lia outra pasta no lugar da que o operador indicou.
+Before, discovery silently fell back to `/root/host`, `/host` or the home folder
+of the process: with a volume that was not mounted, or that the container user
+cannot traverse, it read another folder instead of the one the operator named.
 """
 
 import json
@@ -29,7 +29,7 @@ class MissingHostHome(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        # A pasta pessoal do processo, com credencial: é ela que não pode ser lida.
+        # The home folder of the process, with a credential: it is the one that cannot be read.
         self.process_home = os.path.join(self.tmp.name, "casa-do-processo")
         write_json(os.path.join(self.process_home, ".codex", "auth.json"),
                    {"tokens": {"access_token": "fake-access-da-casa"}})

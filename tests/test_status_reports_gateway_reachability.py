@@ -1,9 +1,9 @@
-"""`GET /api/status` diz se o gateway respondeu, sem mudar o que `status` significa.
+"""`GET /api/status` says whether the gateway answered, without changing what `status` means.
 
-`status` continua sendo "online": quer dizer que ESTE serviço respondeu, e há
-monitor que depende disso. Faltava a outra metade, o gateway atrás dele. O
-campo `gatewayReachable` traz o resultado da mesma sondagem do `/healthz`:
-`true`, `false`, ou `null` quando nenhum endereço de gateway foi configurado.
+`status` stays "online": it means THIS service answered, and there are monitors
+that depend on that. The other half was missing, the gateway behind it. The
+`gatewayReachable` field carries the result of the same probe as `/healthz`:
+`true`, `false`, or `null` when no gateway address was configured.
 """
 
 import base64
@@ -33,7 +33,7 @@ class FakeGateway(BaseHTTPRequestHandler):
 
 
 def closed_port() -> int:
-    """Uma porta do loopback em que ninguém escuta."""
+    """A loopback port nobody listens on."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -85,7 +85,7 @@ class TestStatusSaysWhetherGatewayAnswers(unittest.TestCase):
     def test_a_gateway_that_does_not_answer_is_not_reachable(self):
         data = self._status(f"http://127.0.0.1:{closed_port()}")
         self.assertIs(data["gatewayReachable"], False)
-        # `status` fala deste serviço, que respondeu.
+        # `status` speaks about this service, which answered.
         self.assertEqual(data["status"], "online")
 
     def test_without_a_gateway_address_the_field_is_null(self):

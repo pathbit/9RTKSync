@@ -53,8 +53,8 @@ def print_status_table(settings: Settings):
             else:
                 val_str = f"{rem // 60} min ({rem}s)"
         else:
-            # Chave de API nao carrega validade; dizer "ilimitada" seria
-            # uma afirmacao que nada no dado sustenta.
+            # An API key carries no expiry; saying "unlimited" would be a claim that
+            # nothing in the data supports.
             val_str = "Not applicable"
 
         status_icon = STATUS_MARKERS.get(c.health_status, "[ERROR]")
@@ -72,7 +72,7 @@ def print_status_table(settings: Settings):
 
     print("\n" + "=" * 76 + "\n")
 
-    # Listou, mas nenhum ciclo consegue gravar: sair com 0 escondia isso de um script.
+    # It listed, but no cycle can write: exiting with 0 hid that from a script.
     refusal = db_permission_error(settings.db_path)
     if refusal:
         print(f"[ERROR] {refusal}", file=sys.stderr)
@@ -106,12 +106,12 @@ def recovery_notice(recovery_file: str, recovery_hash: str) -> str:
 
 
 def announce_recovery(settings: Settings, logger) -> bool:
-    """Gera, uma vez, a credencial de recuperação e diz onde ela está.
+    """Generates the recovery credential, once, and says where it is.
 
-    É a porta de volta ao painel para quem esqueceu a senha definida na tela. O
-    valor NÃO vai para o log, que costuma ser coletado e lido por muita gente:
-    fica no arquivo com modo 0600. Devolve False enquanto a pasta dele não
-    existe -- quem a cria é o gateway.
+    It is the way back into the dashboard for whoever forgot the password set on
+    the screen. The value does NOT go to the log, which tends to be collected and
+    read by many people: it stays in the file with mode 0600. Returns False while
+    its folder does not exist -- the gateway is what creates it.
     """
     if not settings.recovery_folder_ready():
         return False
@@ -186,18 +186,18 @@ def main():
         print(f"[ERROR] {e}", file=sys.stderr)
         raise SystemExit(2)
 
-    # As opcoes de linha de comando sao aplicadas ANTES de qualquer estado
-    # persistente ser resolvido. Com --db-path apontando para outro lugar, o log
-    # e a credencial de recuperacao nasciam ao lado do banco antigo, e a
-    # autenticacao depois procurava o arquivo ao lado do banco novo: a
-    # credencial de emergencia gerada e anunciada nunca abria o painel.
+    # Command-line options are applied BEFORE any persistent state is resolved.
+    # With --db-path pointing elsewhere, the log and the recovery credential were
+    # created next to the old database, and authentication later looked for the
+    # file next to the new one: the emergency credential that was generated and
+    # announced never opened the dashboard.
     if args.db_path:
         settings.db_path = args.db_path
     if args.interval:
         settings.sync_interval = args.interval
-        # O agendador le cron_interval, que ja foi derivado do ambiente antes de
-        # as opcoes chegarem aqui. Sem esta linha, --interval 60 aparecia no
-        # banner de inicializacao e o cron seguia no intervalo antigo.
+        # The scheduler reads cron_interval, which was already derived from the
+        # environment before the options got here. Without this line, --interval 60
+        # showed up in the startup banner and cron kept the old interval.
         settings.cron_interval = args.interval
     if args.port:
         settings.web_port = args.port

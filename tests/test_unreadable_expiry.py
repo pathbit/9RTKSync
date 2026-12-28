@@ -1,4 +1,4 @@
-"""Uma validade gravada que não dá para ler tem estado próprio, e não vira "sem expiração"."""
+"""A stored expiry that cannot be read has a status of its own, and does not become "no expiry"."""
 
 import unittest
 

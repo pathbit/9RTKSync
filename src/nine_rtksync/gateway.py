@@ -1,21 +1,22 @@
-"""Tudo o que sabe o que ESTE gateway guarda, e onde.
+"""Everything that knows what THIS gateway stores, and where.
 
-Junto de `identity.py`, é o único módulo do pacote que pode divergir dos
-irmãos: os três painéis desenham as mesmas telas, mas um lê SQLite, outro lê
-SQLite com outro schema e o terceiro fala HTTP com um Postgres atrás. Essa
-diferença é real e não se apaga -- o que se faz é confiná-la aqui, atrás de uma
-costura de assinatura fixa, para que `web.py` e `render.py` possam ser o mesmo
-texto nos três.
+Together with `identity.py`, it is the only module of the package that may
+diverge from the siblings: the three dashboards draw the same screens, but one
+reads SQLite, another reads SQLite with a different schema and the third talks
+HTTP to something with a Postgres behind it. That difference is real and cannot
+be erased -- what we do is confine it here, behind a seam with a fixed
+signature, so that `web.py` and `render.py` can be the same text in all three.
 
-A costura é `carregar_painel(settings)`. Ela devolve SEMPRE as mesmas oito
-chaves, na mesma ordem, e nunca omite nenhuma: o gateway que não tem uma delas
-devolve lista ou dicionário vazio, e a tela desenha o cartão em estado vazio --
-comportamento que os três painéis já têm. Omitir a chave, em vez de esvaziá-la,
-transformaria uma ausência de dado num `KeyError` no meio do render.
+The seam is `load_dashboard_data(settings)`. It ALWAYS returns the same eight
+keys, in the same order, and never omits one: a gateway that does not have one
+of them returns an empty list or dictionary, and the screen draws the card in
+its empty state -- behavior the three dashboards already have. Omitting the key,
+instead of emptying it, would turn a missing piece of data into a `KeyError` in
+the middle of the render.
 
-Este gateway guarda conexões, chaves virtuais e combos em SQLite, e NÃO guarda
-o catálogo de modelos em tabela nenhuma: ele monta `/v1/models` em tempo de
-requisição. Por isso a leitura do catálogo aqui é HTTP, e não SQL.
+This gateway stores connections, virtual keys and combos in SQLite, and does NOT
+store the model catalog in any table: it builds `/v1/models` at request time.
+That is why reading the catalog here is HTTP, not SQL.
 """
 
 import json
@@ -46,59 +47,60 @@ from .models import (
     to_epoch_ms,
 )
 
-# Timeout da sondagem ao gateway. Curto de proposito: a pagina e montada no
-# servidor, e o operador espera por ela. Constante nomeada porque um timeout
-# esquecido aqui pendura a thread que serve a requisicao.
+# Timeout of the gateway probe. Short on purpose: the page is built on the
+# server, and the operator waits for it. A named constant because a timeout
+# forgotten here hangs the thread serving the request.
 PROBE_TIMEOUT = 3.0
 
-# Tempo de vida do catalogo memorizado. Ele sai de uma requisicao HTTP a este
-# gateway e muda de hora em hora, nao de segundo em segundo: relê-lo a cada
-# desenho da pagina cobraria uma viagem de rede por F5. O cache fica AQUI, e nao
-# em web.py, porque o custo que ele evita e deste gateway -- o irmao que guarda
-# o catalogo no proprio banco nao paga viagem nenhuma e nao precisa de cache.
+# Lifetime of the memoized catalog. It comes from an HTTP request to this
+# gateway and changes hour to hour, not second to second: rereading it on every
+# page render would cost a network round trip per F5. The cache is HERE, and not
+# in web.py, because the cost it avoids belongs to this gateway -- the sibling
+# that keeps the catalog in its own database pays no trip and needs no cache.
 CATALOG_TTL = 120.0
 
 _cached_catalog: Dict[str, tuple] = {}
 _catalog_lock = threading.Lock()
 
-# Texto exato da coluna `data` de cada linha, como ESTA thread o leu por último
-# em `get_all_connections` (ou gravou depois em `update_connection_data`). O
-# payload é regravado inteiro, a partir do retrato tirado no começo do ciclo:
-# sem conferir que a linha ainda é a que foi lida, um token que o gateway
-# renovou no meio do ciclo era apagado pelo retrato velho.
+# Exact text of the `data` column of each row, as THIS thread last read it in
+# `get_all_connections` (or wrote it later in `update_connection_data`). The
+# payload is rewritten whole, from the snapshot taken at the start of the cycle:
+# without checking that the row is still the one that was read, a token the
+# gateway refreshed mid-cycle was erased by the old snapshot.
 #
-# Por thread, e não global: o painel lê as conexões noutra thread enquanto o
-# ciclo roda, e uma memória comum trocaria o retrato do ciclo pelo texto novo --
-# a conferência passaria e o que o gateway escreveu seria sobrescrito do mesmo
-# jeito.
+# Per thread, not global: the dashboard reads the connections on another thread
+# while the cycle runs, and a shared memory would swap the cycle's snapshot for
+# the new text -- the check would pass and what the gateway wrote would be
+# overwritten just the same.
 _rows_read = threading.local()
 
 
-# A cura para o banco que existe mas que ESTE usuario nao alcanca. Ha variantes
-# do gateway que rodam com uid proprio e fecham o diretorio de dados so para
-# si; o sincronizador que sobe com outro uid nao enxerga nem o arquivo.
+# The fix for a database that exists but that THIS user cannot reach. Some
+# gateway variants run with their own uid and close the data directory to
+# themselves; a synchronizer started with another uid does not even see the
+# file.
 PERMISSION_FIX = (
     "Run the synchronizer with the same uid:gid as the gateway (the user: line of the "
     "compose file) and with the gateway's data volume mounted read-write."
 )
 
-# O que o SQLite responde quando o arquivo existe e o sistema nega a este
-# usuario a leitura ou a escrita.
+# What SQLite answers when the file exists and the system denies this user
+# reading or writing it.
 SQLITE_REFUSALS = ("unable to open database file", "readonly database")
 
-# Onde o gateway guardava o estado antes do banco SQLite, e onde alguns forks
-# (o n9router, por exemplo) ainda guardam: um JSON unico na pasta de dados.
+# Where the gateway kept state before the SQLite database, and where some forks
+# (n9router, for example) still keep it: a single JSON in the data folder.
 JSON_STATE_FILE = "db.json"
 
 
 def find_json_state(db_path: str) -> str:
-    """Por que esperar pelo banco nao adianta; "" quando adianta ou ele ja existe.
+    """Why waiting for the database will not help; "" when it will or it already exists.
 
-    So responde quando o SQLite NAO existe e ha um ``db.json`` na pasta do banco
-    ou na de cima (o banco fica em ``<dados>/db/data.sqlite`` e o JSON em
-    ``<dados>/db.json``). Um gateway assim nunca vai criar o banco: o
-    sincronizador ficava para sempre "aguardando", com ``--once`` saindo em 0.
-    So olha se o arquivo existe; nao o abre.
+    Only answers when the SQLite database does NOT exist and there is a ``db.json``
+    in the database folder or in the one above (the database is at
+    ``<data>/db/data.sqlite`` and the JSON at ``<data>/db.json``). Such a gateway
+    will never create the database: the synchronizer stayed "waiting" forever, with
+    ``--once`` exiting 0. Only checks whether the file exists; does not open it.
     """
     if not db_path or os.path.exists(db_path):
         return ""
@@ -116,22 +118,22 @@ def find_json_state(db_path: str) -> str:
 
 
 def db_permission_error(db_path: str, error: Optional[BaseException] = None) -> str:
-    """Por que ESTE usuario nao pode usar o banco, ja com a cura; "" quando pode.
+    """Why THIS user cannot use the database, with the fix; "" when it can.
 
-    Banco que ainda nao existe NAO e falta de permissao: o gateway o cria ao
-    ser usado pela primeira vez, e esperar e o certo. Falta de permissao e o
-    arquivo -- ou o diretorio dele -- existir e o sistema negar o acesso.
-    ``os.path.exists`` nao distingue os dois: responde False tanto para "nao
-    existe" quanto para "nao posso olhar", e o sincronizador ficava para sempre
-    a espera de um banco que ja estava la.
+    A database that does not exist yet is NOT a lack of permission: the gateway
+    creates it when first used, and waiting is right. A lack of permission is the
+    file -- or its directory -- existing and the system denying access.
+    ``os.path.exists`` does not tell the two apart: it answers False both for "does
+    not exist" and for "I cannot look", and the synchronizer waited forever for a
+    database that was already there.
 
-    Sem ``erro``, a pergunta e feita ao sistema. Com ``erro`` -- o que uma
-    leitura ou uma escrita levantou --, a resposta diz se ele foi uma recusa de
-    acesso do SQLite.
+    Without ``error``, the question is put to the system. With ``error`` -- what a
+    read or a write raised --, the answer says whether it was an SQLite access
+    refusal.
     """
     if os.path.isdir(db_path):
-        # Um diretorio no lugar do arquivo tambem "nao abre", e nao por falta
-        # de permissao: a cura seria outra.
+        # A directory in place of the file also "does not open", and not for lack of
+        # permission: the fix would be a different one.
         return ""
     if error is None:
         try:
@@ -139,7 +141,7 @@ def db_permission_error(db_path: str, error: Optional[BaseException] = None) -> 
         except PermissionError as denied:
             cause = denied.strerror or "Permission denied"
         except OSError:
-            return ""  # ainda nao existe
+            return ""  # does not exist yet
         else:
             if os.access(db_path, os.R_OK | os.W_OK):
                 return ""
@@ -149,8 +151,9 @@ def db_permission_error(db_path: str, error: Optional[BaseException] = None) -> 
     else:
         return ""
 
-    # O dono do caminho mais proximo que da para olhar e, quase sempre, o uid
-    # do gateway: e o numero que o operador precisa por na linha ``user:``.
+    # The owner of the closest path that can be looked at is almost always the
+    # gateway's uid: that is the number the operator needs to put on the ``user:``
+    # line.
     owner = ""
     path = db_path
     while path and not owner:
@@ -187,32 +190,33 @@ def get_db_connection(db_path: str) -> sqlite3.Connection:
     return conn
 
 
-# Colunas de providerConnections que este modulo le e grava SEM conferir antes
-# se existem (get_all_connections, update_connection_data, upsert_connection).
+# Columns of providerConnections that this module reads and writes WITHOUT first
+# checking that they exist (get_all_connections, update_connection_data,
+# upsert_connection).
 USED_COLUMNS = ("id", "provider", "name", "data", "createdAt", "updatedAt")
 
 
 def db_is_writable(db_path: str) -> bool:
-    """Se este processo consegue ler E gravar o banco: sem isso nenhum ciclo conclui.
+    """Whether this process can read AND write the database: without it no cycle completes.
 
-    E a pergunta do ``/healthz``. Um banco legivel e nao gravavel (o caso do
-    ``user:`` diferente do uid do gateway) lista conexoes no ``--status`` e
-    falha em todo ciclo; dizer "saudavel" ali escondia o defeito.
+    It is the ``/healthz`` question. A readable but not writable database (the case
+    of ``user:`` different from the gateway's uid) lists connections in ``--status``
+    and fails on every cycle; saying "healthy" there hid the defect.
     """
     return not db_permission_error(db_path)
 
 
 def db_is_usable(db_path: str) -> Tuple[bool, str]:
-    """Diz se o arquivo em `db_path` e um banco que este sincronizador sabe ler.
+    """Says whether the file at `db_path` is a database this synchronizer can read.
 
-    Devolve `(True, "")` ou `(False, motivo)`. NUNCA cria nem modifica nada: o
-    arquivo e aberto em modo somente leitura e so o schema e consultado. O
-    motivo e uma frase curta, pronta para o log, e nunca traz credencial.
+    Returns `(True, "")` or `(False, reason)`. NEVER creates or modifies anything:
+    the file is opened read-only and only the schema is queried. The reason is a
+    short sentence, ready for the log, and never carries a credential.
 
-    Existe porque um arquivo no caminho certo nao e, so por isso, o banco deste
-    gateway: pode ser o de outro projeto, um arquivo corrompido ou um banco sem
-    a tabela de conexoes. Contra eles o ciclo terminava numa mensagem crua do
-    SQLite, depois de ja ter tentado os combos.
+    It exists because a file at the right path is not, for that alone, this
+    gateway's database: it can be another project's, a corrupted file or a database
+    without the connections table. With those the cycle ended in a raw SQLite
+    message, after having already tried the combos.
     """
     if not db_path or not os.path.exists(db_path):
         return False, (
@@ -223,11 +227,11 @@ def db_is_usable(db_path: str) -> Tuple[bool, str]:
     if os.path.isdir(db_path):
         return False, f"{db_path} is a directory, not a database file"
 
-    # Somente leitura, e sem deixar rastro: num banco em WAL que ninguem tem
-    # aberto, ate um leitor faz o SQLite criar `-shm` e `-wal` ao lado. Sem
-    # `-wal` no disco nao ha nada fora do arquivo principal para ler, e
-    # `immutable=1` le so ele. Com `-wal` presente (o gateway esta no ar) os
-    # dois ja existem e a leitura comum os aproveita.
+    # Read-only, and without leaving a trace: on a WAL database that nobody has
+    # open, even a reader makes SQLite create `-shm` and `-wal` next to it. Without
+    # `-wal` on disk there is nothing outside the main file to read, and
+    # `immutable=1` reads only that file. With `-wal` present (the gateway is up)
+    # both already exist and an ordinary read makes use of them.
     uri = Path(os.path.abspath(db_path)).as_uri() + "?mode=ro"
     if not os.path.exists(db_path + "-wal"):
         uri += "&immutable=1"
@@ -258,14 +262,14 @@ def db_is_usable(db_path: str) -> Tuple[bool, str]:
     return True, ""
 
 
-# O `/healthz` responde sem sessão: a resposta vale por alguns segundos, para que
-# repeti-lo não abra o SQLite a cada pedido.
+# `/healthz` answers without a session: the answer stays valid for a few
+# seconds, so that repeating it does not open SQLite on every request.
 READINESS_TTL_SECONDS = 5.0
 _readiness: Dict[str, Tuple[float, bool]] = {}
 
 
 def db_is_ready(db_path: str) -> bool:
-    """Se o banco é deste gateway e pode ser gravado, com a resposta guardada por pouco tempo."""
+    """Whether the database is this gateway's and is writable, with the answer cached briefly."""
     now = time.monotonic()
     cached = _readiness.get(db_path)
     if cached is None or now - cached[0] >= READINESS_TTL_SECONDS:
@@ -310,16 +314,16 @@ def get_all_connections(db_path: str) -> List[ConnectionRecord]:
         conn.close()
 
 
-# Colunas em que as reescritas em Go guardam, cifrados, os segredos que tiram
-# de `data` quando o cofre delas esta ligado (ROUTER_MASTER_KEY).
+# Columns where the Go rewrites keep, encrypted, the secrets they take out of
+# `data` when their vault is on (ROUTER_MASTER_KEY).
 VAULT_COLUMNS = ("secretCiphertext", "tokenCiphertext", "refreshCiphertext")
 
-# Os campos de `data` que são credencial: com um deles cifrado, a linha só é monitorada.
+# The `data` fields that are credentials: with one encrypted, the row is only monitored.
 CREDENTIAL_FIELDS = ("accessToken", "refreshToken", "apiKey", "clientSecret")
 
 
 def _protected_type(data: Dict[str, Any]) -> str:
-    """"oauth" ou "api_key" quando um campo de credencial está cifrado em `data`; senão ""."""
+    """"oauth" or "api_key" when a credential field is encrypted in `data`; else ""."""
     values = [data.get(name) for name in CREDENTIAL_FIELDS]
     if not any(credential_is_protected(v) and not empty_envelope(v) for v in values):
         return ""
@@ -327,7 +331,7 @@ def _protected_type(data: Dict[str, Any]) -> str:
 
 
 def _vault_rows(conn: sqlite3.Connection, db_path: str) -> Dict[Tuple[str, str], str]:
-    """``(db_path, id)`` das linhas com segredo no cofre do gateway -> ``"oauth"`` ou ``"api_key"``."""
+    """``(db_path, id)`` of rows with a secret in the gateway vault -> ``"oauth"`` or ``"api_key"``."""
     existing = {row[1] for row in conn.execute("PRAGMA table_info(providerConnections)")}
     present = [name for name in VAULT_COLUMNS if name in existing]
     if not present:
@@ -342,12 +346,12 @@ def _vault_rows(conn: sqlite3.Connection, db_path: str) -> Dict[Tuple[str, str],
 
 
 def row_in_vault(db_path: str, connection_id: str) -> bool:
-    """Se a linha, como ESTA thread a leu por ultimo, tem segredo no cofre do gateway.
+    """Whether the row, as THIS thread last read it, has a secret in the gateway vault.
 
-    Numa linha assim o `data` nao traz a credencial: ela esta cifrada em outra
-    coluna, e o gateway ignora o que for posto em `data`. Um handler que age
-    pelo nome do provedor gravaria ali, em claro, o token achado no host -- ao
-    lado da credencial que o operador mandou cifrar.
+    In such a row `data` does not carry the credential: it is encrypted in another
+    column, and the gateway ignores whatever is put in `data`. A handler acting on
+    the provider name would write there, in plain text, the token found on the host
+    -- next to the credential the operator had encrypted.
     """
     return (db_path, connection_id) in getattr(_rows_read, "vault", ())
 
@@ -497,10 +501,10 @@ def upsert_combos(db_path: str, combos_list: List[tuple]) -> int:
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
-    """Se a tabela existe nesta instalacao do gateway.
+    """Whether the table exists in this gateway install.
 
-    O schema do gateway cresce entre versoes. Perguntar antes de consultar e o
-    que faz um cartao cair para o estado vazio em vez de derrubar a pagina toda.
+    The gateway schema grows between versions. Asking before querying is what makes
+    a card fall back to the empty state instead of bringing down the whole page.
     """
     cursor = conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name = ?", (name,)
@@ -509,24 +513,24 @@ def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
 
 
 def get_all_api_keys(db_path: str) -> List[Dict[str, Any]]:
-    """Chaves virtuais emitidas pelo gateway (tabela ``apiKeys``), SEM o segredo.
+    """Virtual keys issued by the gateway (``apiKeys`` table), WITHOUT the secret.
 
-    Chave virtual e o token que o cliente apresenta ao gateway no lugar da
-    credencial do provedor -- todo gateway da familia emite uma, e o painel
-    precisa mostrar quais existem e se ainda estao aceitas.
+    A virtual key is the token the client presents to the gateway in place of the
+    provider credential -- every gateway in the family issues one, and the
+    dashboard needs to show which exist and whether they are still accepted.
 
-    A coluna ``key`` NAO entra na consulta: o material do token nao tem por que
-    sair do banco para desenhar uma tabela. Quem precisa dele para falar com o
-    gateway usa ``get_active_api_key``, que existe justamente para deixar esse
-    uso visivel num lugar so.
+    The ``key`` column is NOT in the query: the token material has no reason to
+    leave the database to draw a table. Whoever needs it to talk to the gateway
+    uses ``get_active_api_key``, which exists precisely to keep that use visible in
+    one place.
     """
     conn = get_db_connection(db_path)
     try:
         if not _table_exists(conn, "apiKeys"):
             return []
 
-        # So pede o que a instalacao realmente tem: uma coluna ausente faria a
-        # consulta inteira falhar e o cartao sumir da tela.
+        # Only asks for what the install really has: a missing column would make the
+        # whole query fail and the card vanish from the screen.
         present = {row[1] for row in conn.execute("PRAGMA table_info(apiKeys)")}
         columns = [c for c in ("id", "name", "machineId", "isActive", "createdAt") if c in present]
         if "id" not in columns:
@@ -540,9 +544,8 @@ def get_all_api_keys(db_path: str) -> List[Dict[str, Any]]:
                 "name": item.get("name") or "",
                 "machineId": item.get("machineId") or "",
                 "createdAt": item.get("createdAt"),
-                # Coluna ausente vira o padrao do proprio gateway (chave ativa).
-                # Assumir o contrario pintaria de vermelho toda chave de uma
-                # instalacao antiga.
+                # A missing column becomes the gateway's own default (active key). Assuming the
+                # opposite would paint every key of an old install red.
                 "isActive": bool(item["isActive"]) if item.get("isActive") is not None else True,
             })
         result.sort(key=lambda k: (k["name"] or k["id"]).lower())
@@ -551,19 +554,19 @@ def get_all_api_keys(db_path: str) -> List[Dict[str, Any]]:
         conn.close()
 
 
-# Chaves do envelope AES-GCM com que uma das variantes do gateway cifra as
-# credenciais em repouso.
+# Keys of the AES-GCM envelope one of the gateway variants uses to encrypt
+# credentials at rest.
 ENVELOPE_KEYS = ("v", "iv", "tag", "data")
 
 
 def credential_is_protected(value: Any) -> bool:
-    """Se o gateway cifrou este valor em repouso e ele NAO e a credencial em claro.
+    """Whether the gateway encrypted this value at rest, so it is NOT the plain credential.
 
-    Sao duas formas na familia: o texto que comeca por ``enc:`` e o envelope
-    AES-GCM, um objeto com as chaves ``v``, ``iv``, ``tag`` e ``data`` -- que a
-    variante que o usa grava como texto JSON dentro do proprio campo. Um valor
-    assim nunca pode sair numa requisicao: ele nao autentica, e a recusa que
-    voltaria nao diz nada sobre a credencial.
+    There are two shapes in the family: the text starting with ``enc:`` and the
+    AES-GCM envelope, an object with the keys ``v``, ``iv``, ``tag`` and ``data``
+    -- which the variant using it writes as JSON text inside the field itself. Such
+    a value can never go out in a request: it does not authenticate, and the
+    refusal that would come back says nothing about the credential.
     """
     if looks_encrypted(value):
         return True
@@ -589,24 +592,24 @@ def empty_envelope(value: Any) -> bool:
     return value.get("data") == ""
 
 
-# O que algumas variantes do gateway guardam na coluna ``key`` no lugar do
-# segredo, quando a chave e criada pelo painel delas: so o hash.
+# What some gateway variants store in the ``key`` column in place of the secret,
+# when the key is created through their dashboard: only the hash.
 HASH_MARKERS = ("argon2id:", "sha256:")
 
-# Sinais de valor mascarado para exibicao ("sk-abc***1234").
+# Signs of a value masked for display ("sk-abc***1234").
 MASK_SIGNS = ("*", "...")
 
 
 def _is_usable_key(value: Any) -> bool:
-    """Se o valor guardado pode ser o segredo que vai no cabecalho ``Authorization``.
+    """Whether the stored value can be the secret sent in the ``Authorization`` header.
 
-    Chave guardada so como hash (um byte NUL seguido de ``argon2id:`` numa
-    variante, ``sha256:...`` em outra) ou mascarada nao autentica ninguem, e um
-    caractere de controle no cabecalho faz o gateway recusar a requisicao
-    inteira com 400 -- o painel dizia que o gateway nao tinha respondido.
-    Caractere fora do ASCII tambem nao cabe num cabecalho, e e o que as
-    mascaras com reticencias ou marcadores usam. E um valor cifrado em repouso
-    (``credencial_protegida``) nao sai em requisicao nenhuma.
+    A key stored only as a hash (a NUL byte followed by ``argon2id:`` in one
+    variant, ``sha256:...`` in another) or masked authenticates nobody, and a
+    control character in the header makes the gateway refuse the whole request with
+    400 -- the dashboard said the gateway had not responded. A non-ASCII character
+    does not fit in a header either, and it is what masks with ellipses or markers
+    use. And a value encrypted at rest (``credential_is_protected``) does not go
+    out in any request.
     """
     if not isinstance(value, str) or not value or credential_is_protected(value):
         return False
@@ -616,36 +619,35 @@ def _is_usable_key(value: Any) -> bool:
 
 
 def get_active_api_key(db_path: str) -> str:
-    """Uma chave ATIVA do gateway, e o unico lugar que le a coluna ``key``.
+    """One ACTIVE gateway key, and the only place that reads the ``key`` column.
 
-    Existe para um uso so: o cabecalho ``Authorization`` da leitura do catalogo
-    de modelos. O gateway monta ``/v1/models`` em tempo de requisicao, a partir
-    do registro estatico somado as conexoes vivas -- nao ha tabela de modelos
-    para ler, entao a rota HTTP e a unica fonte, e ela so responde a uma chave
-    que o proprio gateway emitiu.
+    It exists for a single use: the ``Authorization`` header of the model catalog
+    read. The gateway builds ``/v1/models`` at request time, from the static
+    registry plus the live connections -- there is no models table to read, so the
+    HTTP route is the only source, and it only answers a key that the gateway
+    itself issued.
 
-    (O irmao cujo gateway guarda o catalogo o le direto do banco, no namespace
-    ``syncedAvailableModels``, e por isso nao precisa de chave nenhuma. A
-    diferenca e do gateway, nao de criterio.)
+    (The sibling whose gateway stores the catalog reads it straight from the
+    database, in the ``syncedAvailableModels`` namespace, and therefore needs no
+    key at all. The difference comes from the gateway, not from the criteria.)
 
-    O valor volta daqui apenas para virar cabecalho: nao e renderizado, nao
-    entra em log e nao passa por argv. String vazia quando nao ha chave ativa --
-    o cartao cai para o estado vazio dizendo exatamente isso.
+    The value leaves here only to become a header: it is not rendered, does not go
+    into the log and does not pass through argv. Empty string when there is no
+    active key -- the card falls back to the empty state saying exactly that.
 
-    As chaves ativas sao percorridas da mais antiga para a mais nova, e a
-    primeira que PODE ser um segredo e a que volta (veja ``_chave_utilizavel``);
-    chave cujo ``expiresAt`` ja passou e pulada.
-    Quando todas estao guardadas so como hash, a resposta e a mesma string
-    vazia: quem precisa do catalogo nesse gateway informa a chave em
-    ROUTER_API_KEY.
+    Active keys are walked from oldest to newest, and the first one that CAN be a
+    secret is the one returned (see ``_is_usable_key``); a key whose ``expiresAt``
+    has already passed is skipped. When all of them are stored only as a hash, the
+    answer is the same empty string: whoever needs the catalog on such a gateway
+    provides the key in ROUTER_API_KEY.
     """
     conn = get_db_connection(db_path)
     try:
         if not _table_exists(conn, "apiKeys"):
             return ""
-        # Chave com prazo vencido continua ``isActive = 1`` no banco, e o gateway
-        # a recusa: escolhe-la deixava o cartao em "o gateway nao respondeu"
-        # com uma chave valida logo abaixo. A coluna nao existe em toda variante.
+        # A key past its deadline stays ``isActive = 1`` in the database, and the
+        # gateway refuses it: picking it left the card at "the gateway did not respond"
+        # with a valid key just below. The column does not exist in every variant.
         columns = {row[1] for row in conn.execute("PRAGMA table_info(apiKeys)")}
         expiry = ", expiresAt" if "expiresAt" in columns else ""
         cursor = conn.execute(
@@ -661,7 +663,7 @@ def get_active_api_key(db_path: str) -> str:
                 return row[0]
         return ""
     except sqlite3.Error:
-        # Instalacao sem a coluna ``key``: sem chave, sem catalogo, sem queda.
+        # An install without the ``key`` column: no key, no catalog, no crash.
         return ""
     finally:
         conn.close()
@@ -693,28 +695,28 @@ def get_all_combos(db_path: str) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# Catálogo de modelos: HTTP, e não SQL
+# Model catalog: HTTP, not SQL
 # ---------------------------------------------------------------------------
 #
-# A rota exige uma chave que o próprio gateway emitiu. Ela vem de
-# `get_active_api_key`, vira cabeçalho `Authorization` e morre aqui: não é
-# renderizada, não entra em log e não passa por argv.
+# The route requires a key that the gateway itself issued. It comes from
+# `get_active_api_key`, becomes an `Authorization` header and dies here: it is
+# not rendered, does not go into the log and does not pass through argv.
 
-# Resultados possiveis da leitura. Sao tres porque "vazio" nao explica nada: o
-# operador precisa distinguir "o gateway nao publica modelo nenhum" de "nao deu
-# para perguntar", e a tela diz qual dos tres aconteceu.
+# Possible results of the read. There are three because "empty" explains
+# nothing: the operator needs to tell "the gateway publishes no model" from "it
+# could not be asked", and the screen says which of the three happened.
 CATALOG_OK = "ok"
 CATALOG_NO_KEY = "no_key"
 CATALOG_UNREACHABLE = "unreachable"
 
-# Timeout curto: a pagina e montada no servidor e o operador espera por ela.
+# Short timeout: the page is built on the server and the operator waits for it.
 CATALOG_TIMEOUT_SECONDS = 6.0
 
 USER_AGENT = f"{PRODUCT_NAME}/1.0"
 
-# O gateway publica os combos no MESMO catalogo, marcados com este dono. Eles
-# ficam de fora daqui porque ja tem cartao proprio -- lista-los duas vezes faria
-# a contagem de modelos mentir.
+# The gateway publishes the combos in the SAME catalog, marked with this owner.
+# They are left out here because they already have their own card -- listing
+# them twice would make the model count lie.
 COMBO_OWNER = "combo"
 
 
@@ -724,10 +726,10 @@ def fetch_gateway_models(
     timeout: float = CATALOG_TIMEOUT_SECONDS,
     opener: Optional[Any] = None,
 ) -> Tuple[str, List[Dict[str, Any]]]:
-    """Le ``/v1/models`` do gateway e devolve ``(estado, entradas)``.
+    """Reads the gateway's ``/v1/models`` and returns ``(state, entries)``.
 
-    Nunca levanta excecao: o painel inteiro nao pode cair porque o catalogo de
-    um cartao nao respondeu.
+    Never raises: the whole dashboard cannot go down because one card's catalog did
+    not answer.
     """
     if not router_url:
         return CATALOG_UNREACHABLE, []
@@ -737,9 +739,9 @@ def fetch_gateway_models(
     url = f"{router_url.rstrip('/')}/v1/models"
     req = urllib.request.Request(url, method="GET")
     req.add_header("User-Agent", USER_AGENT)
-    # Cabecalho que NAO acompanha redirecionamento: o ``urllib`` reenvia os
-    # cabecalhos comuns ao destino de um 3xx, e a chave do gateway iria parar
-    # no host que a resposta apontou, sem ninguem ter decidido isso.
+    # A header that does NOT follow redirects: ``urllib`` resends the common
+    # headers to the target of a 3xx, and the gateway key would end up on the host
+    # the response pointed to, without anyone having decided that.
     req.add_unredirected_header("Authorization", f"Bearer {api_key}")
 
     send = opener or urllib.request.urlopen
@@ -748,9 +750,9 @@ def fetch_gateway_models(
             body = response.read().decode("utf-8", errors="replace")
         data = json.loads(body) if body.strip() else {}
     except (urllib.error.URLError, OSError, ValueError):
-        # URLError cobre o HTTPError (401 de chave recusada, 5xx do gateway);
-        # ValueError, a resposta que nao e JSON. Em todos, o fato observavel e o
-        # mesmo: nao ha catalogo para mostrar.
+        # URLError covers HTTPError (401 for a refused key, 5xx from the gateway);
+        # ValueError, a response that is not JSON. In all of them, the observable fact
+        # is the same: there is no catalog to show.
         return CATALOG_UNREACHABLE, []
 
     entries = data.get("data") if isinstance(data, dict) else data
@@ -802,15 +804,15 @@ def _health_rank(connection: ConnectionRecord) -> int:
 def build_registered_models(
     entries: List[Dict[str, Any]], connections: List[ConnectionRecord]
 ) -> List[RegisteredModelRecord]:
-    """Amarra cada modelo a conexao que o serve, pelo nome do provedor.
+    """Ties each model to the connection that serves it, by provider name.
 
-    O ``owned_by`` que o gateway devolve e o alias do provedor ("groq",
-    "gemini", "ag"), traduzido para o valor da coluna ``provider`` em
-    ``providerConnections``. Com varias contas do mesmo provedor vale a melhor:
-    o gateway responde com qualquer uma que funcione.
-    Quando nao ha conexao com aquele nome, o modelo vem do registro estatico do
-    gateway e fica sem dona -- e ai a linha diz "nao verificado" em vez de
-    herdar a saude de alguem.
+    The ``owned_by`` the gateway returns is the provider alias ("groq", "gemini",
+    "ag"), translated to the value of the ``provider`` column in
+    ``providerConnections``. With several accounts of the same provider, the best
+    one counts: the gateway answers with any one that works.
+    When there is no connection with that name, the model comes from the gateway's
+    static registry and has no owner -- and then the row says "not checked" instead
+    of inheriting someone's health.
     """
     by_provider: Dict[str, List[ConnectionRecord]] = {}
     for connection in connections:
@@ -828,16 +830,16 @@ def build_registered_models(
 
 
 # ---------------------------------------------------------------------------
-# A costura: a única função que `web.py` chama para saber o que desenhar
+# The seam: the only function `web.py` calls to know what to draw
 # ---------------------------------------------------------------------------
 
 
 def probe_models(router_url: str) -> Dict[str, Any]:
-    """Diz se o gateway responde, e em quanto tempo.
+    """Says whether the gateway responds, and how fast.
 
-    Sem cache: quem decide guardar o resultado é `web.py`, que é comum aos três.
-    Aqui mora só o que é específico deste gateway -- o endereço que se pergunta
-    e o que conta como "respondeu".
+    No cache: the one that decides to keep the result is `web.py`, which is common
+    to all three. Only what is specific to this gateway lives here -- the address
+    that is asked and what counts as "responded".
     """
     if not router_url:
         return {"url": router_url, "online": True, "statusCode": 200, "latencyMs": 0}
@@ -861,29 +863,30 @@ def probe_models(router_url: str) -> Dict[str, Any]:
 
 
 def load_dashboard_data(settings: Any) -> Dict[str, Any]:
-    """Lê deste gateway tudo o que a tela precisa, com as oito chaves de sempre.
+    """Reads from this gateway all the screen needs, with the usual eight keys.
 
-    Assinatura fixa nos três irmãos, e as MESMAS oito chaves sempre presentes:
+    Signature fixed across the three siblings, and the SAME eight keys always
+    present:
 
-        connections   conexões de provedor cadastradas
-        keys          chaves virtuais emitidas pelo gateway, sem o segredo
-        models        catálogo de modelos que o gateway publica
-        combos        combos de resiliência e fallback
-        findings      achados de coerência de limites -- vazio aqui: este
-                      gateway não tem orçamento nem teto por chave para conferir
-        counters      quantidades já contadas, para o cartão de métricas
-        probe         resultado da sondagem, ou vazio se ninguém sondou
-        model_states  estado da leitura do catálogo, por fonte
+        connections   registered provider connections
+        keys          virtual keys issued by the gateway, without the secret
+        models        catalog of models the gateway publishes
+        combos        resilience and fallback combos
+        findings      limit coherence findings -- empty here: this gateway has
+                      no budget or per-key cap to check
+        counters      counts already made, for the metrics card
+        probe         result of the probe, or empty if nobody probed
+        model_states  state of the catalog read, per source
 
-    Uma chave que este gateway não tem vem VAZIA, e nunca ausente: a tela
-    desenha o cartão em estado vazio, que é comportamento que os três já têm.
-    Omitir a chave transformaria a ausência de dado num `KeyError` no render.
+    A key this gateway does not have comes EMPTY, and never absent: the screen
+    draws the card in its empty state, which is behavior all three already have.
+    Omitting the key would turn the absence of data into a `KeyError` in the render.
     """
     db_path = getattr(settings, "db_path", "") or ""
     router_url = getattr(settings, "router_url", "") or ""
     db_exists = bool(db_path and os.path.exists(db_path))
-    # De um banco que nao e deste gateway nao se le nada: nem conexao, nem
-    # combo, nem a chave que autentica a leitura do catalogo.
+    # Nothing is read from a database that is not this gateway's: no connection, no
+    # combo, not even the key that authenticates the catalog read.
     usable = db_exists and db_is_usable(db_path)[0]
 
     connections: List[Any] = []
@@ -915,8 +918,8 @@ def load_dashboard_data(settings: Any) -> Dict[str, Any]:
         "keys": keys,
         "models": models,
         "combos": combos,
-        # Este gateway não guarda orçamento nem teto por chave: não há o que
-        # conferir, e a lista vazia é a resposta honesta.
+        # This gateway stores no budget or per-key cap: there is nothing to check, and
+        # the empty list is the honest answer.
         "findings": [],
         "counters": {
             "connections": len(connections),
@@ -925,13 +928,13 @@ def load_dashboard_data(settings: Any) -> Dict[str, Any]:
             "combos": len(combos),
             "findings": 0,
         },
-        # Quem sonda é `web.py`, que guarda o resultado em cache; aqui a chave
-        # existe para que o formato do retorno seja o mesmo nos três.
+        # The one that probes is `web.py`, which caches the result; here the key exists
+        # so that the return shape is the same in all three.
         "probe": {},
         "model_states": {
             "catalog": catalog_state,
-            # "missing" quando o arquivo nao existe (ou nao da para olhar);
-            # "incompatible" quando existe e nao e um banco deste gateway.
+            # "missing" when the file does not exist (or cannot be looked at);
+            # "incompatible" when it exists and is not this gateway's database.
             "db": "ok" if usable else (
                 "incompatible" if db_exists or find_json_state(db_path) else "missing"
             ),
@@ -940,10 +943,10 @@ def load_dashboard_data(settings: Any) -> Dict[str, Any]:
 
 
 def forget_catalog() -> None:
-    """Descarta o catálogo memorizado para que a próxima leitura vá à rede.
+    """Discards the memoized catalog so that the next read goes to the network.
 
-    Chamado depois de uma ação do operador: sem isto, o painel continuaria a
-    mostrar por até dois minutos o estado anterior ao que ele acabou de fazer.
+    Called after an operator action: without this, the dashboard would keep showing
+    for up to two minutes the state from before what they just did.
     """
     with _catalog_lock:
         _cached_catalog.clear()
@@ -952,15 +955,15 @@ def forget_catalog() -> None:
 def read_catalog(
     router_url: str, db_path: str, router_api_key: str = ""
 ) -> Tuple[str, List[Dict[str, Any]]]:
-    """Catálogo do gateway, memorizado por `TTL_DO_CATALOGO`.
+    """Gateway catalog, memoized for `CATALOG_TTL`.
 
-    A chave que autentica a leitura vive só nesta pilha de chamada: entra no
-    cabeçalho `Authorization` dentro de `fetch_gateway_models` e NÃO é
-    memorizada -- o cache guarda apenas o resultado.
+    The key that authenticates the read lives only in this call stack: it goes into
+    the `Authorization` header inside `fetch_gateway_models` and is NOT memoized --
+    the cache keeps only the result.
 
-    `router_api_key` é a chave que o operador informou em ROUTER_API_KEY.
-    Quando existe, é ela que vai no cabeçalho e a coluna `key` do banco nem é
-    lida: há variantes do gateway que guardam ali só o hash.
+    `router_api_key` is the key the operator provided in ROUTER_API_KEY.
+    When it exists, it is what goes in the header and the database `key` column is
+    not even read: some gateway variants store only the hash there.
     """
     if not db_path or not os.path.exists(db_path):
         return CATALOG_UNREACHABLE, []
@@ -974,8 +977,8 @@ def read_catalog(
     try:
         result = fetch_gateway_models(router_url, router_api_key or get_active_api_key(db_path))
     except Exception:
-        # Banco travado, arquivo sumindo no meio da leitura: o cartao cai para o
-        # estado vazio em vez de levar a pagina inteira junto.
+        # Database locked, file vanishing mid-read: the card falls back to the empty
+        # state instead of taking the whole page with it.
         result = (CATALOG_UNREACHABLE, [])
 
     # The first key may be created at any moment: that answer is not worth keeping.

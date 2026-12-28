@@ -1,28 +1,28 @@
-"""Renderização server-side do dashboard.
+"""Server-side rendering of the dashboard.
 
-Todo o HTML é montado aqui, no servidor, com os dados já embutidos. O navegador
-nunca consulta o gateway: ele recebe a página pronta. Isso mantém a credencial
-inteiramente do lado do servidor e faz o painel funcionar mesmo com JavaScript
-desabilitado — o jQuery serve só para conforto.
+All the HTML is built here, on the server, with the data already embedded. The
+browser never queries the gateway: it receives the finished page. That keeps the
+credential entirely on the server side and makes the dashboard work even with
+JavaScript disabled — jQuery is only there for comfort.
 
-A casca é a mesma dos projetos irmãos, de propósito: cabeçalho, cartões de
-métrica, seletor de idioma, modais e rodapé são idênticos, e o que muda são os
-tokens de cor e o CONTEÚDO das tabelas de domínio.
+The shell is the same as in the sibling projects, on purpose: header, metric
+cards, language selector, modals and footer are identical, and what changes are
+the color tokens and the CONTENT of the domain tables.
 
-Os seis cartões existem nos três painéis, sempre, e nesta ordem: conexão com o
-gateway, agendador, conexões monitoradas, chaves virtuais, modelos cadastrados
-e combos de resiliência. Quando um gateway não tem o conceito, o cartão aparece
-com o estado vazio explicando por quê — nunca some da tela. Assimetria entre os
-três é pior que um cartão vazio: quem abre as três telas lado a lado precisa
-encontrar as mesmas peças no mesmo lugar.
+The six cards exist in all three dashboards, always, and in this order: gateway
+connection, scheduler, monitored connections, virtual keys, registered models
+and resilience combos. When a gateway does not have the concept, the card
+appears with the empty state explaining why — it never vanishes from the screen.
+Asymmetry among the three is worse than an empty card: whoever opens the three
+screens side by side needs to find the same parts in the same place.
 
-Todo grid pagina de dez em dez, por `pagination.py`: o catálogo de um gateway
-chega a centenas de modelos, e despejá-los de uma vez faz a tela rolar por
-minutos. O contador do cabeçalho do cartão continua mostrando o TOTAL — a
-paginação muda o que se vê, não o que existe.
+Every grid paginates ten at a time, through `pagination.py`: a gateway catalog
+reaches hundreds of models, and dumping them all at once makes the screen scroll
+for minutes. The counter in the card header keeps showing the TOTAL — pagination
+changes what is seen, not what exists.
 
-Ícones: Bootstrap Icons e flag-icons (fontes/CSS de ícones), nunca emoji.
-Idioma padrão: inglês, com português e espanhol no seletor de bandeiras.
+Icons: Bootstrap Icons and flag-icons (icon fonts/CSS), never emoji.
+Default language: English, with Portuguese and Spanish in the flag selector.
 """
 
 import html
@@ -55,9 +55,9 @@ from .resources import (
     inline_script,
 )
 
-# Icone da aba, embutido como data URI: /favicon.ico responde 401 atras do
-# Basic Auth, entao um arquivo servido deixaria a aba sem icone ate o
-# operador autenticar -- e a pagina de erro nunca teria icone nenhum.
+# Tab icon, embedded as a data URI: /favicon.ico answers 401 behind Basic Auth,
+# so a served file would leave the tab with no icon until the operator
+# authenticated -- and the error page would never have any icon.
 FAVICON = (
     "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
     f"<rect width='32' height='32' rx='7' fill='{FAVICON_COLOR}'/>"
@@ -65,7 +65,7 @@ FAVICON = (
     f"{FAVICON_GLYPH}</g></svg>"
 )
 
-# Tipografia: Google Fonts, com pilha de sistema como reserva se o CDN cair.
+# Typography: Google Fonts, with a system stack as fallback if the CDN goes down.
 GOOGLE_FONTS = (
     "https://fonts.googleapis.com/css2?"
     "family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
@@ -73,9 +73,9 @@ GOOGLE_FONTS = (
 FONT_STACK = "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 MONO_STACK = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
 
-# Papéis cromáticos na ordem em que o `:root` os declara, e o que cada um pinta.
-# Os VALORES vêm de identity.py; a ORDEM e a explicação são comuns aos três
-# painéis — é nisto que a casca ser a mesma consiste.
+# Color roles in the order `:root` declares them, and what each one paints.
+# The VALUES come from identity.py; the ORDER and the explanation are common to
+# all three dashboards — this is what a shared shell consists of.
 THEME_ROLES = (
     ("--bg", "fundo da pagina"),
     ("--surface", "cartao"),
@@ -88,8 +88,8 @@ THEME_ROLES = (
     ("--text-dim", "texto secundario"),
 )
 
-# Cor do texto: NÃO é papel cromático — vale o mesmo nos três painéis, e por
-# isso fica aqui e não na identidade.
+# Text color: NOT a color role — it is the same in all three dashboards, and so
+# it stays here and not in the identity.
 TEXT_COLOR = "#e6e8ee"
 
 PRE_LOGIN_ROLES = (
@@ -99,7 +99,7 @@ PRE_LOGIN_ROLES = (
 
 
 def theme_tokens(indent: str = "      ") -> str:
-    """Monta as linhas `--token: valor;` do bloco `:root` do painel."""
+    """Builds the `--token: value;` lines of the dashboard's `:root` block."""
     lines = [
         f"{indent}{token}:{' ' * max(1, 12 - len(token))}{PALETTE[token]};   /* {role} */"
         for token, role in THEME_ROLES
@@ -109,19 +109,19 @@ def theme_tokens(indent: str = "      ") -> str:
 
 
 def pre_login_tokens() -> str:
-    """A fatia do tema que as páginas anteriores ao login usam, em uma linha."""
+    """The slice of the theme that the pre-login pages use, in one line."""
     values = " ".join(f"{token}: {PALETTE[token]};" for token in PRE_LOGIN_ROLES)
     return f"{values} --text: {TEXT_COLOR};"
 
 
-# Estado semântico -> (classe do badge, ícone). O rótulo sai de `health.<estado>`
-# na hora de desenhar, e nunca fica guardado nesta tabela: um rótulo embutido
-# aqui ficaria preso a um idioma e nunca seria traduzido.
+# Semantic state -> (badge class, icon). The label comes from `health.<state>`
+# at draw time, and is never stored in this table: a label embedded here would
+# be stuck in one language and never translated.
 #
-# A tabela é a UNIÃO dos estados dos três gateways. Um estado que este gateway
-# nunca emite não custa nada e mantém a apresentação idêntica nos três; uma
-# tabela recortada por produto é como o mesmo estado passou a ser pintado de
-# cores diferentes em telas que deveriam ser a mesma.
+# The table is the UNION of the states of the three gateways. A state this
+# gateway never emits costs nothing and keeps the presentation identical in all
+# three; a table cut per product is how the same state came to be painted in
+# different colors on screens that should be the same.
 HEALTH_PRESENTATION = {
     "active": ("text-bg-success", "bi-check-circle-fill"),
     "valid": ("text-bg-success", "bi-check-circle-fill"),
@@ -133,7 +133,7 @@ HEALTH_PRESENTATION = {
     "no_expiration": ("text-bg-secondary", "bi-infinity"),
     "unknown_expiry": ("text-bg-warning", "bi-calendar-x"),
     "unknown": ("text-bg-secondary", "bi-question-circle-fill"),
-    # Estados vindos da validação viva da credencial.
+    # States coming from live validation of the credential.
     "invalid": ("text-bg-danger", "bi-shield-exclamation"),
     "unreachable": ("text-bg-warning", "bi-plug"),
     "not_checked": ("text-bg-secondary", "bi-dash-circle"),
@@ -142,12 +142,12 @@ HEALTH_PRESENTATION = {
 
 
 def esc(value: Any) -> str:
-    """Escapa qualquer valor para inserção segura no HTML."""
+    """Escapes any value for safe insertion into HTML."""
     return html.escape(str(value if value is not None else ""), quote=True)
 
 
 def format_duration(seconds: Optional[int], lang: str = DEFAULT_LANGUAGE) -> str:
-    """Formata uma duração em segundos de forma legível."""
+    """Formats a duration in seconds in a readable way."""
     if seconds is None:
         return translate("duration.unlimited", lang)
     if seconds <= 0:
@@ -166,32 +166,32 @@ def format_duration(seconds: Optional[int], lang: str = DEFAULT_LANGUAGE) -> str
 
 
 def format_timestamp(value: Optional[str]) -> str:
-    """Normaliza um timestamp ISO para exibição.
+    """Normalizes an ISO timestamp for display.
 
-    Troca APENAS o "T" que separa data de hora, e não todo "T" da string. A
-    versão anterior fazia `.replace("T", " ")` no texto inteiro, o que a tornava
-    destrutiva ao ser aplicada duas vezes: a primeira passada produzia
-    "2026-09-13 19:08:48 UTC", e a segunda comia o "T" de "UTC" e escrevia
-    "19:08:48 U C" na tela. Um defeito que só aparece quando alguém formata um
-    valor já formatado -- e isso é fácil de acontecer sem ninguém notar.
+    Replaces ONLY the "T" that separates date from time, not every "T" in the
+    string. The previous version did `.replace("T", " ")` on the whole text, which
+    made it destructive when applied twice: the first pass produced
+    "2026-09-13 19:08:48 UTC", and the second ate the "T" of "UTC" and wrote
+    "19:08:48 U C" on the screen. A defect that only shows when someone formats an
+    already formatted value -- and that easily happens without anyone noticing.
     """
     if not value:
         return "—"
     text = str(value)
     if text.endswith("Z"):
         text = text[:-1] + " UTC"
-    # O separador ISO é o "T" na posição 10 (AAAA-MM-DDTHH:MM:SS).
+    # The ISO separator is the "T" at position 10 (YYYY-MM-DDTHH:MM:SS).
     if len(text) > 10 and text[10] == "T":
         text = text[:10] + " " + text[11:]
     return text
 
 
 def format_short_timestamp(value: Optional[str]) -> str:
-    """Data enxuta para a celula da tabela: dia/mes e hora, sem ano nem segundos.
+    """Compact date for the table cell: day/month and time, no year or seconds.
 
-    A forma completa ("2026-09-13 18:40:52 UTC") nao cabe na coluna e era
-    cortada no meio, o que deixava a informacao pior do que util. O carimbo
-    inteiro continua no modal de detalhe, a um clique da linha.
+    The full form ("2026-09-13 18:40:52 UTC") does not fit in the column and was cut
+    in half, which left the information worse than useless. The whole timestamp
+    stays in the detail modal, one click from the row.
     """
     if not value:
         return "—"
@@ -203,20 +203,20 @@ def format_short_timestamp(value: Optional[str]) -> str:
 
 
 def language_script() -> str:
-    """Script inline para sincronizar localStorage, sessionStorage e cookies."""
+    """Inline script to sync localStorage, sessionStorage and cookies."""
     return f"\n  {inline_script(LANGUAGE_SCRIPT)}"
 
 
 def pathbit_footer(lang: str = DEFAULT_LANGUAGE, with_language_selector: bool = False) -> str:
-    """A assinatura da casa, igual nos três painéis e em TODA tela.
+    """The house signature, the same in all three dashboards and on EVERY screen.
 
-    Fora do catálogo de tradução de propósito: é nome próprio e assinatura de
-    empresa, não texto de interface -- e a própria linha já mistura as duas
-    línguas, como no modelo. O ano vem do relógio: um ano escrito à mão
-    envelhece em silêncio, e ninguém revisa rodapé.
+    Outside the translation catalog on purpose: it is a proper name and company
+    signature, not interface text -- and the line itself already mixes the two
+    languages, as in the model. The year comes from the clock: a hand-written year
+    ages silently, and nobody reviews a footer.
 
-    O coração é `bi-heart-fill`, e não o emoji: o cabeçalho deste módulo fixa
-    "Bootstrap Icons, nunca emoji", e emoji muda de desenho conforme o sistema.
+    The heart is `bi-heart-fill`, not the emoji: this module's header fixes
+    "Bootstrap Icons, never emoji", and emoji change their drawing with the system.
     """
     year = datetime.now().year
     if with_language_selector:
@@ -254,21 +254,21 @@ def pathbit_footer(lang: str = DEFAULT_LANGUAGE, with_language_selector: bool = 
 
 def render_notice_page(title: str, body: str, link_label: str = "",
                        refresh_url: str = "", meta_refresh: str = "") -> bytes:
-    """Pagina autonoma para respostas fora do painel autenticado.
+    """Standalone page for responses outside the authenticated dashboard.
 
-    E o que o navegador exibe quando o usuario aperta ESC no dialogo do Basic
-    Auth, entao nao pode conter nem credencial nem dica de credencial.
+    It is what the browser shows when the user presses ESC on the Basic Auth dialog,
+    so it cannot contain a credential or a credential hint.
 
-    O refresh instala um `<meta http-equiv="refresh">`, e existe para o pouso do
-    acesso federado: a volta do provedor NAO pode ser um 302 para "/", porque
-    numa cadeia de redirecionamento iniciada em outro site o navegador nao envia
-    o cookie `SameSite=Strict` no salto seguinte -- o operador cairia em
-    "/login" com uma sessao valida no bolso. Um 200 com refresh quebra a cadeia,
-    e a navegacao seguinte e de primeira parte.
+    The refresh installs a `<meta http-equiv="refresh">`, and exists for the landing
+    of federated access: the return from the provider CANNOT be a 302 to "/",
+    because in a redirect chain started on another site the browser does not send
+    the `SameSite=Strict` cookie on the next hop -- the operator would land on
+    "/login" with a valid session in their pocket. A 200 with refresh breaks the
+    chain, and the following navigation is first-party.
 
-    `refresh_url` recebe o DESTINO; `meta_refresh`, o conteudo bruto do `<meta>`
-    -- a grafia que o `web.py` de um dos irmaos ainda usa. As duas convivem ate
-    `web.py` convergir, e quem passar as duas ve `refresh_url` ganhar.
+    `refresh_url` receives the DESTINATION; `meta_refresh`, the raw content of the
+    `<meta>` -- the spelling one sibling's `web.py` still uses. Both coexist until
+    `web.py` converges, and whoever passes both sees `refresh_url` win.
     """
     link = (
         f'<p><a href="/">{esc(link_label)}</a></p>' if link_label else ""
@@ -306,15 +306,16 @@ def render_notice_page(title: str, body: str, link_label: str = "",
 
 
 def render_landing_page(lang: str = DEFAULT_LANGUAGE) -> bytes:
-    """Pouso do retorno do provedor de identidade: "Entrando..." e vai para "/".
+    """Landing page for the identity provider return: "Signing in..." and on to "/".
 
-    NAO e um 302. Uma cadeia de redirecionamento iniciada em outro site nao
-    carrega o cookie `SameSite=Strict` no salto seguinte, e o operador cairia na
-    tela de login com a sessao valida no bolso -- o sintoma pareceria senha
-    errada. Esta pagina e navegacao nova, e o cookie viaja nela.
+    It is NOT a 302. A redirect chain started on another site does not carry the
+    `SameSite=Strict` cookie on the next hop, and the operator would land on the
+    sign-in screen with a valid session in their pocket -- the symptom would look
+    like a wrong password. This page is a new navigation, and the cookie travels in
+    it.
 
-    O destino e SEMPRE "/": nenhum parametro da volta vira destino, ou o login
-    federado viraria um redirecionamento aberto autenticado.
+    The destination is ALWAYS "/": no parameter of the return becomes a destination,
+    or federated sign-in would become an authenticated open redirect.
     """
     lang = normalize_language(lang)
     return f"""<!DOCTYPE html>
@@ -360,12 +361,12 @@ def render_login_page(
     saml_label_name: str = "",
     password_enabled: bool = True,
 ) -> bytes:
-    """Formulario de entrada, com a mesma casca e a mesma paleta do painel.
+    """Sign-in form, with the same shell and the same palette as the dashboard.
 
-    Existe porque o dialogo do Basic Auth e uma janela do NAVEGADOR: nao se
-    traduz, nao se estiliza, nao oferece logout e nao e HTML -- qualquer
-    ferramenta que dirija um navegador para no dialogo, porque nao ha nada na
-    pagina para preencher. Esta pagina resolve os quatro de uma vez.
+    It exists because the Basic Auth dialog is a BROWSER window: it cannot be
+    translated or styled, offers no sign-out and is not HTML -- any tool that drives
+    a browser stops at the dialog, because there is nothing on the page to fill in.
+    This page solves all four at once.
     """
     lang = normalize_language(lang)
     if sso_name and not isinstance(sso_name, str):
@@ -568,7 +569,7 @@ def render_login_page(
 
 
 def health_badge(status: str, lang: str) -> str:
-    """Monta o badge de saúde com ícone de fonte."""
+    """Builds the health badge with a font icon."""
     css, icon = HEALTH_PRESENTATION.get(status, HEALTH_PRESENTATION["unknown"])
     label = translate(f"health.{status}", lang)
     return (
@@ -578,7 +579,7 @@ def health_badge(status: str, lang: str) -> str:
 
 
 def render_language_switcher(current: str) -> str:
-    """Seletor de idioma com bandeiras reais (flag-icons), não emoji."""
+    """Language selector with real flags (flag-icons), not emoji."""
     current = normalize_language(current)
     _, current_flag = LANGUAGES[current]
     items = []
@@ -632,11 +633,11 @@ def render_security_banner(is_default_password: bool, lang: str) -> str:
 
 
 def render_credentials_modal(auth_from_env: bool, lang: str, asks_current_password: bool = True) -> str:
-    """Corpo do modal de troca de credenciais.
+    """Body of the credential change modal.
 
-    Nenhum valor vem preenchido: um usuário sugerido na tela é uma metade da
-    credencial entregue de graça a quem abrir a página. `pede_senha_atual` é
-    falso só na sessão aberta com a credencial de recuperação.
+    No value comes prefilled: a username suggested on screen is half of the
+    credential handed for free to whoever opens the page. `asks_current_password` is
+    false only in a session opened with the recovery credential.
     """
     if auth_from_env:
         return f"""
@@ -692,12 +693,12 @@ def render_flash(flash: Optional[Dict[str, str]]) -> str:
 
 
 def empty_state(message: str, hint: str = "") -> str:
-    """O bloco de estado vazio da familia: icone bi-inbox, uma frase e a dica.
+    """The family's empty-state block: bi-inbox icon, one sentence and the hint.
 
-    Os quatro cartoes de tabela usam exatamente este bloco. Cada um deles existe
-    nos tres paineis por contrato; quando o gateway deste produto nao tem aquele
-    conceito, ou ainda nao tem dado nenhum, o cartao continua na tela e a frase
-    diz por que esta vazio AQUI. Assimetria de cartoes e pior que estado vazio.
+    The four table cards use exactly this block. Each of them exists in all three
+    dashboards by contract; when this product's gateway does not have that concept,
+    or has no data yet, the card stays on the screen and the sentence says why it is
+    empty HERE. Asymmetry of cards is worse than an empty state.
     """
     extra_line = f'\n          <div class="small mt-2">{esc(hint)}</div>' if hint else ""
     return f"""
@@ -708,7 +709,7 @@ def empty_state(message: str, hint: str = "") -> str:
 
 
 def detail_button(modal_id: str, lang: str) -> str:
-    """Botao (i) da linha, que abre o modal de detalhe daquele item."""
+    """(i) button of the row, which opens the detail modal of that item."""
     return f"""<button class="btn btn-outline-light btn-sm py-0 px-2" type="button"
                         data-bs-toggle="modal" data-bs-target="#{esc(modal_id)}"
                         title="{esc(translate("table.details", lang))}">
@@ -718,11 +719,11 @@ def detail_button(modal_id: str, lang: str) -> str:
 
 def render_detail_modal(modal_id: str, title: str, lines: List[tuple], lang: str,
                         extra: str = "") -> str:
-    """Modal de detalhe no formato que a familia usa: titulo, pares e um extra.
+    """Detail modal in the family's format: title, pairs and one extra.
 
-    O modal e devolvido como bloco solto para ser emitido DEPOIS da tabela: um
-    `<div>` dentro de `<tbody>` e HTML invalido, e o navegador o move sozinho
-    para fora -- o que transforma cada linha da tabela numa surpresa de layout.
+    The modal is returned as a loose block to be emitted AFTER the table: a `<div>`
+    inside `<tbody>` is invalid HTML, and the browser moves it out on its own --
+    which turns every table row into a layout surprise.
     """
     body = "".join(
         f'<dt class="col-5 text-secondary fw-normal">{esc(label)}</dt>'
@@ -750,12 +751,12 @@ def render_detail_modal(modal_id: str, title: str, lines: List[tuple], lang: str
 
 
 def domain_table_header(rows: List[str], lang: str) -> str:
-    """A casca das tabelas de dominio: SEMPRE as mesmas sete colunas.
+    """The shell of the domain tables: ALWAYS the same seven columns.
 
-    Conexoes, chaves virtuais e modelos sao coisas diferentes lidas do mesmo
-    jeito -- quem serve, como se chama, de que tipo e, como esta, quanto tempo
-    resta, quando foi renovado, e o (i) que abre o resto. Uma casca so mantem a
-    largura das colunas identica entre os cartoes e entre os tres paineis.
+    Connections, virtual keys and models are different things read the same way --
+    who serves it, what it is called, what type it is, how it is, how much time is
+    left, when it was refreshed, and the (i) that opens the rest. A single shell
+    keeps the column widths identical across the cards and the three dashboards.
     """
     return f"""
         <div class="table-responsive">
@@ -784,18 +785,18 @@ def domain_table_header(rows: List[str], lang: str) -> str:
 
 def paginated_grid(name: str, table_html: str, state: Dict[str, Any], query: Any,
                   lang: str, details: str = "") -> str:
-    """Envelope de um grid: a tabela, a barra de paginas e os modais das linhas.
+    """Envelope of a grid: the table, the page bar and the row modals.
 
-    Todo grid do painel passa por aqui, e e o que garante as dez linhas por
-    pagina em todos eles -- um grid que nao passasse seria justamente o que
-    despejaria o catalogo inteiro na tela.
+    Every grid of the dashboard goes through here, and it is what guarantees ten
+    rows per page in all of them -- a grid that did not go through would be exactly
+    the one dumping the whole catalog on the screen.
 
-    O `id` do envelope e o destino do link da barra (`#grid-<nome>`): sem ele,
-    trocar de pagina recarrega a tela no topo e o operador perde de vista a
-    tabela que estava lendo.
+    The envelope `id` is the target of the bar link (`#grid-<name>`): without it,
+    changing pages reloads the screen at the top and the operator loses sight of the
+    table they were reading.
 
-    Os modais saem DEPOIS do envelope, e nunca de dentro da tabela: um `<div>`
-    em `<tbody>` e HTML invalido, e o navegador o move sozinho para fora.
+    The modals come out AFTER the envelope, never from inside the table: a `<div>`
+    in `<tbody>` is invalid HTML, and the browser moves it out on its own.
     """
     return f"""
         <div id="grid-{esc(name)}">{table_html}{render_pagination(state, query, translate, lang)}
@@ -803,11 +804,11 @@ def paginated_grid(name: str, table_html: str, state: Dict[str, Any], query: Any
 
 
 def render_remaining_seconds(remaining: Optional[int], lang: str, unreadable: bool = False) -> str:
-    """Validade restante de um item que nao e conexao (chave virtual, modelo).
+    """Remaining validity of an item that is not a connection (virtual key, model).
 
-    Sem prazo declarado a chave e estatica: vale ate ser desativada, e isso e
-    "sem expiracao" de verdade -- nao o dado ausente que render_remaining trata
-    com cautela no caso do OAuth.
+    With no declared deadline the key is static: valid until disabled, and that is
+    a true "no expiry" -- not the missing data that render_remaining treats with
+    caution in the OAuth case.
     """
     if remaining is not None:
         return esc(format_duration(remaining, lang))
@@ -816,7 +817,7 @@ def render_remaining_seconds(remaining: Optional[int], lang: str, unreadable: bo
 
 
 def render_timestamp_cell(timestamp: Optional[str], lang: str, icon: str) -> str:
-    """Celula de carimbo de tempo curto, com o valor inteiro guardado no modal."""
+    """Short timestamp cell, with the full value kept in the modal."""
     if not timestamp:
         return f'<span class="text-secondary">{esc(translate("table.never_refreshed", lang))}</span>'
     return (f'<i class="bi {icon} me-1 text-secondary" aria-hidden="true"></i>'
@@ -824,10 +825,10 @@ def render_timestamp_cell(timestamp: Optional[str], lang: str, icon: str) -> str
 
 
 def render_refresh_reason(conn: Any, refresh_margin: int, lang: str = DEFAULT_LANGUAGE) -> str:
-    """Explica, em uma frase, por que a conexão foi ou não renovada.
+    """Explains, in one sentence, why the connection was or was not refreshed.
 
-    Sem isso o painel mostra apenas "0 renovadas" e não há como distinguir
-    "nada precisava ser renovado" de "a renovação falhou".
+    Without this the dashboard only shows "0 refreshed" and there is no way to tell
+    "nothing needed refreshing" from "the refresh failed".
     """
     key, values = conn.diagnosis(refresh_margin)
     if "eta" in values:
@@ -836,7 +837,7 @@ def render_refresh_reason(conn: Any, refresh_margin: int, lang: str = DEFAULT_LA
 
 
 def render_last_refresh(conn: Any, lang: str) -> str:
-    """Mostra quando a credencial foi renovada pela ultima vez, e ha quanto tempo."""
+    """Shows when the credential was last refreshed, and how long ago."""
     stamp = conn.last_refresh_at
     # A static key is checked, never renewed: its row shows the check, and says so.
     checked = not stamp and not conn.is_oauth and bool(conn.last_checked_at)
@@ -854,8 +855,8 @@ def render_last_refresh(conn: Any, lang: str) -> str:
         if elapsed >= 0:
             ago = translate("table.time_ago", lang, elapsed=format_duration(elapsed, lang))
     except (ValueError, TypeError):
-        # Carimbo de tempo em formato desconhecido vira "sem informacao" na
-        # tela. Uma data ilegivel nao pode derrubar a renderizacao da pagina.
+        # A timestamp in an unknown format becomes "no information" on the screen.
+        # An unreadable date must not bring down the page rendering.
         pass
 
     icon = '<i class="bi bi-arrow-repeat me-1 text-success" aria-hidden="true"></i>'
@@ -867,12 +868,12 @@ def render_last_refresh(conn: Any, lang: str) -> str:
 
 
 def render_remaining(conn: Any, lang: str, compact: bool = False) -> str:
-    """Validade restante, sem chamar de ilimitado o que so esta faltando.
+    """Remaining validity, without calling unlimited what is merely missing.
 
-    Um token OAuth sempre expira. Quando nao ha expiresAt legivel, isso e dado
-    ausente -- normalmente porque o gateway gravou a validade num formato que
-    nao soube reler -- e nao uma credencial eterna. So chave estatica pode ser
-    apresentada como sem expiracao.
+    An OAuth token always expires. When there is no readable expiresAt, that is
+    missing data -- usually because the gateway wrote the expiry in a format it
+    could not read back -- and not an eternal credential. Only a static key can be
+    presented as having no expiry.
     """
     remaining = conn.remaining_seconds
     if remaining is not None:
@@ -884,18 +885,18 @@ def render_remaining(conn: Any, lang: str, compact: bool = False) -> str:
             '<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>'
             f'{esc(translate("duration.unknown_expiry", lang))}</span>'
         )
-    # Na celula cabe o fato; a razao ("chave estatica") fica no modal.
+    # In the cell the fact fits; the reason ("static key") goes in the modal.
     key = "duration.no_expiry_short" if compact else "duration.no_expiry"
     return f'<span class="text-secondary">{esc(translate(key, lang))}</span>'
 
 
 def egress_chip(conn: Any, sharing_count: int, lang: str) -> str:
-    """Marca de saída de rede da conexão, em modo somente leitura.
+    """Network egress mark of the connection, in read-only mode.
 
-    O risco de bloqueio não vem de várias sessões na mesma conta -- isso os
-    provedores aceitam -- e sim de várias contas saindo pelo mesmo endereço.
-    Por isso "compartilhada" só vira aviso a partir da segunda conta nessa
-    situação: sozinha, ela é a única dona daquele IP.
+    The blocking risk does not come from several sessions on the same account --
+    providers accept that -- but from several accounts going out through the same
+    address. That is why "shared" only becomes a warning from the second account in
+    that situation: alone, it is the only owner of that IP.
     """
     state = conn.egress_status
     if state == "bound":
@@ -925,11 +926,11 @@ def egress_chip(conn: Any, sharing_count: int, lang: str) -> str:
 
 
 def key_state_label(key: Any, lang: str) -> str:
-    """Por qual caminho a chave foi recusada -- ou que ela segue aceita.
+    """By which path the key was refused -- or that it is still accepted.
 
-    A celula da tabela diz "recusada" nos tres casos, porque o efeito e o mesmo.
-    Qual deles foi so cabe aqui, no modal. Um gateway que so tem uma bandeira
-    cai no ultimo caso e nunca promete os rotulos que nao guarda.
+    The table cell says "refused" in all three cases, because the effect is the
+    same. Which one it was only fits here, in the modal. A gateway that only has one
+    flag falls into the last case and never promises the labels it does not store.
     """
     data = key.data
     if data.get("isBanned"):
@@ -942,11 +943,11 @@ def key_state_label(key: Any, lang: str) -> str:
 
 
 def render_key_details(key: Any, modal_id: str, lang: str) -> str:
-    """Modal com o que nao cabe na linha da chave virtual.
+    """Modal with what does not fit in the virtual key row.
 
-    O instante exato de emissao, a maquina a que a chave esta amarrada e o modo
-    de acesso sao diagnostico: espremidos na tabela empurrariam as colunas uteis
-    para fora da tela. O TOKEN nunca entra aqui -- ele sequer e lido do banco.
+    The exact issue instant, the machine the key is bound to and the access mode
+    are diagnostics: squeezed into the table they would push the useful columns off
+    the screen. The TOKEN never goes in here -- it is not even read from the database.
     """
     not_declared = f'<span class="text-secondary">{esc(translate("table.not_declared", lang))}</span>'
     lines = [
@@ -955,9 +956,9 @@ def render_key_details(key: Any, modal_id: str, lang: str) -> str:
         (translate("table.remaining", lang), render_remaining_seconds(key.remaining_seconds, lang, key.expiry_unreadable)),
         (translate("table.issued_at", lang),
          f'<span class="font-monospace">{esc(format_timestamp(key.issued_at))}</span>'),
-        # Quando o gateway nao guarda restricao de modelo por chave, toda chave
-        # que ele emite alcanca o catalogo inteiro -- e dizer isso e mais util
-        # do que omitir a linha e deixar a pergunta em aberto.
+        # When the gateway stores no per-key model restriction, every key it issues
+        # reaches the whole catalog -- and saying so is more useful than omitting the
+        # line and leaving the question open.
         (translate("table.model_access", lang), esc(translate("keys.access_all", lang))),
         (translate("table.source", lang),
          f'<span class="font-monospace">{esc(key.machine_id)}</span>' if key.machine_id
@@ -967,15 +968,15 @@ def render_key_details(key: Any, modal_id: str, lang: str) -> str:
 
 
 def render_keys_table(keys: List[Any], lang: str, query: Any = None) -> str:
-    """Chaves virtuais emitidas pelo gateway, uma por linha, nas sete colunas."""
+    """Virtual keys issued by the gateway, one per row, in the seven columns."""
     if not keys:
         return empty_state(translate("keys.empty", lang))
 
     visible, state = slice_page(keys, "keys", query)
     rows = []
     details = []
-    # Id do modal pelo INDICE, nunca pelo nome: nome de chave aceita espaco,
-    # acento e barra, e nada disso vale como id de elemento HTML.
+    # Modal id by INDEX, never by name: a key name accepts spaces, accents and
+    # slashes, and none of that is valid as an HTML element id.
     for index, key in enumerate(visible):
         modal_id = f"key-detail-{index}"
         rows.append(f"""
@@ -997,10 +998,10 @@ def render_keys_table(keys: List[Any], lang: str, query: Any = None) -> str:
 
 
 def render_model_details(model: Any, modal_id: str, lang: str) -> str:
-    """Modal com o que nao cabe na linha do modelo.
+    """Modal with what does not fit in the model row.
 
-    O nome da conexao dona esta aqui porque e ele que explica de onde vem o
-    status da linha -- um modelo nao tem saude propria.
+    The name of the owning connection is here because it is what explains where the
+    row status comes from -- a model has no health of its own.
     """
     not_declared = f'<span class="text-secondary">{esc(translate("table.not_declared", lang))}</span>'
     lines = [
@@ -1021,12 +1022,12 @@ def render_model_details(model: Any, modal_id: str, lang: str) -> str:
 
 def render_models_table(models: List[Any], lang: str, catalog_state: str = "ok",
                         query: Any = None) -> str:
-    """Modelos que o gateway publica, nas mesmas sete colunas dos irmaos.
+    """Models the gateway publishes, in the same seven columns as the siblings.
 
-    `estado_do_catalogo` carrega POR QUE a lista veio vazia. Sem isso, "nenhum
-    modelo" e "nao deu para perguntar" desenham a mesma tela, e o operador vai
-    procurar um cadastro faltando quando o problema era o gateway nao ter
-    respondido.
+    `catalog_state` carries WHY the list came back empty. Without it, "no model"
+    and "it could not be asked" draw the same screen, and the operator goes looking
+    for a missing registry entry when the problem was that the gateway had not
+    responded.
     """
     if not models:
         reason = {
@@ -1061,12 +1062,12 @@ def render_models_table(models: List[Any], lang: str, catalog_state: str = "ok",
 
 
 def render_connection_details(conn: Any, refresh_margin: int, sharing_count: int, lang: str) -> str:
-    """Modal com o que nao cabe na linha da tabela.
+    """Modal with what does not fit in the table row.
 
-    A tabela existe para varrer muitas conexoes de relance; o diagnostico e uma
-    frase inteira, e espremido entre sete colunas ele sobrepunha a coluna
-    vizinha. Aqui ele aparece por extenso, junto do resto do estado daquela
-    conexao, sem competir com nada.
+    The table exists to scan many connections at a glance; the diagnosis is a whole
+    sentence, and squeezed among seven columns it overlapped the neighboring
+    column. Here it appears in full, next to the rest of that connection's state,
+    competing with nothing.
     """
     lines = [
         (translate("table.provider", lang), f'<span class="provider-chip">{esc(conn.provider)}</span>'),
@@ -1102,12 +1103,12 @@ def render_connections_table(connections: List[Any], refresh_margin: int, lang: 
         return empty_state(translate("connections.empty", lang),
                             translate("connections.empty_hint", lang))
 
-    # Quantas contas de nuvem saem pelo endereço padrão do gateway. Conta-se
-    # sobre a lista INTEIRA, e não sobre a página: o alerta é sobre quantas
-    # identidades dividem o endereço, e isso não muda quando se vira a página.
-    # Uma conta sozinha compartilhando não é problema nenhum -- ela é a única a
-    # usar aquele IP. O alerta só faz sentido a partir da segunda, que é quando
-    # o provedor passa a ver identidades distintas na mesma origem.
+    # How many cloud accounts go out through the gateway's default address. It is
+    # counted over the WHOLE list, not the page: the alert is about how many
+    # identities share the address, and that does not change when the page turns.
+    # A single account sharing is no problem at all -- it is the only one using
+    # that IP. The alert only makes sense from the second one on, which is when
+    # the provider starts seeing distinct identities from the same origin.
     sharing = sum(
         1 for c in connections if not c.is_local and c.egress_status == "shared"
     )
@@ -1125,7 +1126,7 @@ def render_connections_table(connections: List[Any], refresh_margin: int, lang: 
         else:
             kind, kind_icon = translate("type.local", lang), "bi-hdd-network"
 
-        # Instancia local: mostra a origem e os modelos que ela realmente serve.
+        # Local instance: shows the origin and the models it actually serves.
         detail = ""
         if c.is_local:
             models = c.local_models
@@ -1141,9 +1142,9 @@ def render_connections_table(connections: List[Any], refresh_margin: int, lang: 
             if parts:
                 detail = f'<div class="small text-secondary mt-1">{" · ".join(parts)}</div>'
         else:
-            # Saída de rede: somente leitura. Quem roteia a requisição é o
-            # gateway; o painel existe para que o operador veja quais contas
-            # dividem endereço antes que o provedor veja primeiro.
+            # Network egress: read-only. The gateway routes the request; the dashboard
+            # exists so the operator sees which accounts share an address before the
+            # provider sees it first.
             chip = egress_chip(c, sharing, lang)
             if chip:
                 detail = f'<div class="small mt-1">{chip}</div>'
@@ -1167,12 +1168,12 @@ def render_connections_table(connections: List[Any], refresh_margin: int, lang: 
 
 
 def render_combos_table(combos: List[Dict[str, Any]], lang: str, query: Any = None) -> str:
-    """Combos de resiliencia: o combo e a cascata que ele aciona.
+    """Resilience combos: the combo and the cascade it triggers.
 
-    O tipo do fallback vira um chip ao lado do nome quando o gateway o
-    classifica. Dois combos com o mesmo modelo principal e cascatas diferentes,
-    sem dizer por que disparam, confundiriam; um gateway que nao classifica nao
-    manda a chave, e a linha sai sem chip.
+    The fallback type becomes a chip next to the name when the gateway classifies
+    it. Two combos with the same main model and different cascades, without saying
+    why they fire, would be confusing; a gateway that does not classify does not
+    send the key, and the row comes out without a chip.
     """
     if not combos:
         return empty_state(translate("combos.empty", lang),
@@ -1213,11 +1214,11 @@ def render_combos_table(combos: List[Dict[str, Any]], lang: str, query: Any = No
 
 
 def render_cron_history(history: List[Dict[str, Any]], lang: str) -> str:
-    """Lista de execuções do agendador, cada uma com o log do que aconteceu.
+    """List of scheduler runs, each with the log of what happened.
 
-    O contador sozinho não distingue "nada a relatar" de "a inspeção falhou".
-    O log de cada ciclo é o que responde a essa pergunta sem obrigar ninguém a
-    abrir o arquivo de log do serviço.
+    The counter alone does not tell "nothing to report" from "the inspection
+    failed". The log of each cycle is what answers that question without forcing
+    anyone to open the service log file.
     """
     if not history:
         return f'<p class="text-secondary small mb-0">{esc(translate("cron.no_runs", lang))}</p>'
@@ -1257,8 +1258,8 @@ def render_cron_history(history: List[Dict[str, Any]], lang: str) -> str:
             </div>
           </div>""")
 
-    # Cada ciclo carrega o indice da sua pagina: o script mostra uma de cada
-    # vez sem tocar no servidor. Dez por pagina, como em todo grid do painel.
+    # Each cycle carries the index of its page: the script shows one at a time
+    # without touching the server. Ten per page, as in every grid of the dashboard.
     per_page = PER_PAGE
     total = len(items)
     last = max(1, (total + per_page - 1) // per_page)
@@ -1284,13 +1285,14 @@ def render_cron_history(history: List[Dict[str, Any]], lang: str) -> str:
 
 
 def cycle_line(result: Dict[str, Any], lang: str) -> str:
-    """O resumo de um ciclo: quantos foram olhados e o que o ciclo produziu.
+    """The summary of a cycle: how many were looked at and what the cycle produced.
 
-    Os dois marcadores viajam juntos porque o trabalho do agendador muda com o
-    gateway -- um renova credencial, outro relata achado -- e a frase traduzida
-    usa o marcador do seu produto. `str.format` ignora o que sobra, entao passar
-    os dois deixa a MESMA chamada correta nos tres paineis; escolher um faria a
-    contagem do outro aparecer zerada na tela.
+    Both markers travel together because the scheduler's job changes with the
+    gateway -- one refreshes credentials, another reports findings -- and the
+    translated sentence uses the marker of its product. `str.format` ignores what
+    is left over, so passing both keeps the SAME call correct in all three
+    dashboards; choosing one would make the other's count show up as zero on the
+    screen.
     """
     renewed_count = result.get("refreshedCount", result.get("findingsCount", 0))
     finding_count = result.get("findingsCount", result.get("refreshedCount", 0))
@@ -1305,7 +1307,7 @@ def cycle_line(result: Dict[str, Any], lang: str) -> str:
 
 
 def render_cron_card(cron: Dict[str, Any], lang: str) -> str:
-    """Cartão do agendador: o estado do ciclo e o resultado da última passada."""
+    """Scheduler card: the cycle state and the result of the last pass."""
     active = bool(cron.get("active"))
     state_icon = "bi-broadcast text-success" if active else "bi-pause-circle text-secondary"
     state_text = (
@@ -1316,10 +1318,10 @@ def render_cron_card(cron: Dict[str, Any], lang: str) -> str:
     last = cron.get("lastResult") or {}
     failed = bool(last) and (not last.get("success", True) or last.get("error"))
 
-    # O acumulado do agendador conta uma coisa em cada gateway: um soma
-    # credenciais renovadas, o outro soma achados da inspecao. Quem diz qual e o
-    # proprio estado, pelo contador que ele mantem -- rotular pelo produto faria
-    # a tela prometer um numero que aquele ciclo nunca produz.
+    # The scheduler total counts one thing in each gateway: one adds up refreshed
+    # credentials, the other adds up inspection findings. The state itself says
+    # which, through the counter it keeps -- labeling by product would make the
+    # screen promise a number that cycle never produces.
     if "totalFindings" in cron:
         total_label, cycle_total = "cron.total_findings", cron.get("totalFindings", 0)
     else:
@@ -1364,16 +1366,15 @@ def render_cron_card(cron: Dict[str, Any], lang: str) -> str:
 
 
 def render_gateway_card(gateway: Dict[str, Any], db_path: str, lang: str) -> str:
-    """Cartão de liveness do gateway.
+    """Gateway liveness card.
 
-    Existe para que "o painel está de pé" e "o gateway está de pé" nunca sejam
-    confundidos: são dois processos distintos, e o painel responde mesmo com o
-    gateway fora.
+    It exists so that "the dashboard is up" and "the gateway is up" are never
+    confused: they are two separate processes, and the dashboard responds even with
+    the gateway down.
 
-    As linhas de banco e de diagnóstico só aparecem quando o estado TRAZ a
-    bandeira `dbOk`. Um gateway que não guarda banco próprio não tem o que dizer
-    ali, e desenhar "banco não encontrado" para ele afirmaria uma falha que não
-    existe.
+    The database and diagnosis lines only appear when the state BRINGS the `dbOk`
+    flag. A gateway that keeps no database of its own has nothing to say there, and
+    drawing "database not found" for it would assert a failure that does not exist.
     """
     online = bool(gateway.get("online"))
     tone = "text-success" if online else "text-danger"
@@ -1386,7 +1387,7 @@ def render_gateway_card(gateway: Dict[str, Any], db_path: str, lang: str) -> str
              f'{esc(gateway.get("error") or translate("gateway.no_response", lang))}'
     )
 
-    # Le a bandeira; o resumo textual nunca serve como booleano.
+    # Reads the flag; the textual summary never serves as a boolean.
     has_db_status = "dbOk" in gateway
     db_ok = bool(gateway.get("dbOk"))
     if online and db_ok:
@@ -1436,7 +1437,7 @@ def render_gateway_card(gateway: Dict[str, Any], db_path: str, lang: str) -> str
 
 def _text_field(name: str, label: str, value: str, help_text: str = "",
                     placeholder: str = "", disabled_field: bool = False) -> str:
-    """Um campo de texto do formulario de SSO, com rotulo e ajuda traduzidos."""
+    """A text field of the SSO form, with translated label and help."""
     disabled_attr = " disabled" if disabled_field else ""
     hint = f'<div class="form-text">{esc(help_text)}</div>' if help_text else ""
     return f"""
@@ -1455,11 +1456,11 @@ def render_sso_modal(
     *args,
     **kwargs,
 ) -> str:
-    """Corpo do modal de configuracao do SSO: abas OIDC e SAML2, controles de ativacao e teste.
+    """Body of the SSO configuration modal: OIDC and SAML2 tabs, enable and test controls.
 
-    O segredo do cliente NUNCA e reexibido. A tela diz apenas que existe um valor
-    guardado e oferece um campo para substitui-lo; salvar com o campo em branco
-    mantem o que ja esta la.
+    The client secret is NEVER redisplayed. The screen only says that a stored
+    value exists and offers a field to replace it; saving with the field blank
+    keeps what is already there.
     """
     lang = normalize_language(lang)
 
@@ -1714,9 +1715,9 @@ def render_sso_modal(
 
 def render_dashboard(
     *,
-    # Os seis cartoes, na ordem do contrato. Todos opcionais na assinatura: quem
-    # chama sem um deles -- um teste, um script -- continua desenhando a pagina,
-    # com o cartao no estado vazio, que e o comportamento correto.
+    # The six cards, in the contract order. All optional in the signature: whoever
+    # calls without one of them -- a test, a script -- still draws the page, with
+    # the card in the empty state, which is the correct behavior.
     connections: Optional[List[Any]] = None,
     combos: Optional[List[Dict[str, Any]]] = None,
     keys: Optional[List[Any]] = None,
@@ -1731,24 +1732,23 @@ def render_dashboard(
     auth_from_env: bool = False,
     flash: Optional[Dict[str, str]] = None,
     lang: str = DEFAULT_LANGUAGE,
-    # A query da requisicao, de onde sai a pagina de cada grid (`?pag_modelos=2`).
-    # Ausente, todo grid abre na primeira pagina -- que e o que acontece hoje,
-    # enquanto `web.py` ainda nao repassa a query.
+    # The request query, from which the page of each grid comes (`?page_models=2`).
+    # When absent, every grid opens on the first page.
     query: Optional[Dict[str, List[str]]] = None,
-    # Estado que so um dos gateways produz. Chega por nome para que a MESMA
-    # assinatura sirva aos tres `web.py`; o que este painel nao usa fica em
-    # branco e nao aparece na tela.
+    # State that only one of the gateways produces. It arrives by name so that the
+    # SAME signature serves all three `web.py`; what this dashboard does not use
+    # stays blank and does not appear on the screen.
     models_state: str = "ok",
     model_states: Optional[Dict[str, str]] = None,
     team_aliases: Optional[Dict[str, str]] = None,
     findings: Optional[List[Dict[str, Any]]] = None,
     counters: Optional[Dict[str, Any]] = None,
-    # `proxy` e a grafia com que o `web.py` de um dos irmaos chama o gateway. As
-    # duas apontam para o mesmo estado, e a segunda sai quando `web.py` convergir.
+    # `proxy` is the spelling one sibling's `web.py` uses for the gateway. Both
+    # point to the same state, and the second one goes away when `web.py` converges.
     proxy: Optional[Dict[str, Any]] = None,
-    # Estado do SSO para a tela de configuracao, nas tres grafias que os
-    # `web.py` ainda usam. Todas opcionais: sem nenhuma, o modal aparece no
-    # estado desligado, que e o correto de um painel sem SSO configurado.
+    # SSO state for the configuration screen, in the three spellings the `web.py`
+    # files still use. All optional: with none of them, the modal appears in the
+    # off state, which is correct for a dashboard with no SSO configured.
     sso_view: Optional[Dict[str, Any]] = None,
     sso: Any = None,
     sso_config: Optional[Dict[str, str]] = None,
@@ -1758,7 +1758,7 @@ def render_dashboard(
     sso_callback_url: str = "",
     asks_current_password: bool = True,
 ) -> str:
-    """Monta a página completa do dashboard, já com todos os dados embutidos."""
+    """Builds the full dashboard page, with all the data already embedded."""
     lang = normalize_language(lang)
     connections = connections or []
     combos = combos or []
@@ -1804,10 +1804,10 @@ def render_dashboard(
   {language_script()}
   <style>
     /* ------------------------------------------------------------------
-       Identidade visual: os tres paineis da familia RTKSync tem a MESMA
-       estrutura e a MESMA folha de estilo. O que muda e o valor dos nove
-       papeis cromaticos, e eles vivem todos em identity.py.
-       Trocar o produto e trocar aquele arquivo, nada mais.
+       Visual identity: the three dashboards of the RTKSync family have the
+       SAME structure and the SAME stylesheet. What changes is the value of
+       the nine color roles, and they all live in identity.py.
+       Swapping the product means swapping that file, nothing else.
        ------------------------------------------------------------------ */
     :root {{
 {theme_tokens()}
@@ -1821,10 +1821,10 @@ def render_dashboard(
                       padding: .15rem .5rem; font-family: var(--bs-font-monospace); font-size: .78rem;
                       text-transform: uppercase; }}
     .table-dark {{ --bs-table-bg: transparent; --bs-table-border-color: var(--line); }}
-    /* A marca e icone BRANCO sobre um tom claro do proprio tema. O gradiente
-       de duas cores fazia as tres telas parecerem a mesma marca em cores
-       diferentes; com a forma do icone distinta e o fundo discreto, quem
-       identifica o produto e o desenho, e a cor fica por conta do tema. */
+    /* The brand is a WHITE icon over a light tone of the theme itself. The
+       two-color gradient made the three screens look like the same brand in
+       different colors; with a distinct icon shape and a discreet background,
+       the drawing identifies the product, and the color is left to the theme. */
     .brand-mark {{ width: 2.25rem; height: 2.25rem; display: grid; place-items: center; border-radius: .5rem;
                    background: color-mix(in srgb, var(--brand-b) 22%, transparent);
                    border: 1px solid color-mix(in srgb, var(--brand-b) 45%, transparent);
@@ -1834,27 +1834,27 @@ def render_dashboard(
     .accordion-button:not(.collapsed) {{ background: var(--surface-2); color: #fff; box-shadow: none; }}
     .cron-log {{ white-space: pre-wrap; word-break: break-word; font-size: .8rem; color: var(--text-dim);
                  background: var(--bg); border: 1px solid var(--line); border-radius: .35rem; padding: .6rem; }}
-    /* O botao primario segue o acento do produto, em vez do azul fixo do
-       Bootstrap: senao os tres mudam de fundo e ficam com o mesmo botao, o que
-       faz a identidade parecer acidental. */
+    /* The primary button follows the product accent, instead of Bootstrap's fixed
+       blue: otherwise the three change backgrounds and keep the same button, which
+       makes the identity look accidental. */
     .btn-primary {{ --bs-btn-bg: var(--accent); --bs-btn-border-color: var(--accent);
                     --bs-btn-hover-bg: var(--accent-2); --bs-btn-hover-border-color: var(--accent-2);
                     --bs-btn-active-bg: var(--accent-2); --bs-btn-active-border-color: var(--accent-2);
                     --bs-btn-color: var(--bg); --bs-btn-hover-color: var(--bg); --bs-btn-active-color: var(--bg); }}
     a {{ color: var(--accent-2); }}
     a:hover {{ color: var(--accent); }}
-    /* Abas do modal de acesso federado: pintadas com os tokens que ja existem, e
-       nunca com tokens novos -- um token a mais aqui seria um componente que so
-       um painel sabe desenhar. O Bootstrap deixa a aba inativa quase invisivel
-       sobre superficie escura, e a ativa com a borda da propria pagina. */
+    /* Tabs of the federated access modal: painted with the tokens that already
+       exist, never with new ones -- one extra token here would be a component only
+       one dashboard knows how to draw. Bootstrap leaves the inactive tab almost
+       invisible on a dark surface, and the active one with the page's own border. */
     .nav-tabs {{ border-bottom-color: var(--line); }}
     .nav-tabs .nav-link {{ color: var(--text-dim); }}
     .nav-tabs .nav-link.active {{ background: var(--surface-2); color: var(--text);
                                   border-color: var(--line) var(--line) var(--surface-2); }}
     .form-control, .form-control:focus {{ background: var(--bg); color: var(--text);
                                           border-color: var(--line); box-shadow: none; }}
-    /* Barra de paginas de cada grid. O Bootstrap desenha a paginacao clara, que
-       sobre a superficie escura do painel fica ilegivel. */
+    /* Page bar of each grid. Bootstrap draws a light pagination, which is
+       unreadable on the dashboard's dark surface. */
     .pagination-bar {{ border-top: 1px solid var(--line); }}
     .pagination {{ --bs-pagination-bg: var(--surface); --bs-pagination-color: var(--accent-2);
                    --bs-pagination-border-color: var(--line);
@@ -1865,28 +1865,28 @@ def render_dashboard(
                    --bs-pagination-active-color: var(--bg);
                    --bs-pagination-disabled-bg: var(--surface); --bs-pagination-disabled-color: var(--text-dim);
                    --bs-pagination-disabled-border-color: var(--line); }}
-    /* Barra de acoes do cabecalho: todos os controles com a MESMA altura. O
-       seletor de idioma carrega so a bandeira, um elemento com altura propria;
-       sem texto ao lado para definir a linha, ele esticava o botao. */
+    /* Header action bar: all controls with the SAME height. The language selector
+       carries only the flag, an element with its own height; with no text beside
+       it to define the line, it stretched the button. */
     .action-bar {{ display: flex; align-items: stretch; gap: .5rem; }}
     .action-bar > * {{ display: flex; align-items: center; }}
     .action-bar .btn {{ height: 2rem; padding-top: 0; padding-bottom: 0;
                          display: inline-flex; align-items: center; line-height: 1; }}
     .action-bar .fi {{ line-height: 1; }}
-    /* A tabela de dominio tem sete colunas, e sem largura declarada o navegador
-       as reparte pelo conteudo: a coluna com a frase mais longa recebia a menor
-       fatia e quebrava em quatro linhas, enquanto "Tipo" e "Status", de largura
-       fixa, sobravam espaco. Declarar a divisao resolve na origem, e
-       `table-layout: fixed` faz o navegador respeita-la em vez de recalcular. */
+    /* The domain table has seven columns, and with no declared width the browser
+       splits them by content: the column with the longest sentence got the smallest
+       slice and broke into four lines, while "Type" and "Status", of fixed width,
+       had space to spare. Declaring the split solves it at the source, and
+       `table-layout: fixed` makes the browser respect it instead of recalculating. */
     .domain-table {{ table-layout: fixed; }}
     .domain-table th, .domain-table td {{ padding: .6rem .5rem; vertical-align: top; }}
-    /* Com table-layout:fixed a largura da coluna e lei, e text-nowrap
-       (white-space:nowrap!important) sem overflow:hidden nao corta nem quebra:
-       o excesso se desenha POR CIMA da coluna vizinha. Foi assim que a validade
-       apareceu escrita sobre a data de renovacao. O corte com reticencias
-       mantem a linha legivel; o texto inteiro fica no botao (i) da linha. */
+    /* With table-layout:fixed the column width is law, and text-nowrap
+       (white-space:nowrap!important) without overflow:hidden neither cuts nor
+       wraps: the excess is drawn OVER the neighboring column. That is how the
+       expiry showed up written over the refresh date. Truncating with an ellipsis
+       keeps the line readable; the full text is in the (i) button of the row. */
     .domain-table td, .domain-table th {{ overflow: hidden; text-overflow: ellipsis; }}
-    /* O cabecalho nao pode quebrar no meio da palavra ("Detalhe" / "s"). */
+    /* The header must not break mid-word ("Detail" / "s"). */
     .domain-table th {{ white-space: nowrap; }}
     .domain-table col.c-provider    {{ width: 8rem; }}
     .domain-table col.c-name        {{ width: auto; }}
@@ -1895,14 +1895,14 @@ def render_dashboard(
     .domain-table col.c-expiry    {{ width: 11rem; }}
     .domain-table col.c-renewal   {{ width: 10.5rem; }}
     .domain-table col.c-detail     {{ width: 5.5rem; }}
-    /* O nome do provedor e um identificador longo e sem espaco
-       (openai-compatible-chat-ollama-local): sem isto ele estoura a coluna ou
-       forca a tabela a rolar horizontalmente inteira. */
+    /* The provider name is a long identifier with no spaces
+       (openai-compatible-chat-ollama-local): without this it overflows the column
+       or forces the whole table to scroll horizontally. */
     .domain-table .provider-chip {{ display: inline-block; max-width: 100%;
                                        overflow-wrap: anywhere; white-space: normal; }}
     .domain-table .diagnostics {{ overflow-wrap: anywhere; }}
-    /* Em tela estreita a tabela rola sozinha, em vez de espremer as colunas
-       ate o texto virar uma palavra por linha. */
+    /* On a narrow screen the table scrolls on its own, instead of squeezing the
+       columns until the text becomes one word per line. */
     @media (max-width: 1200px) {{
       .domain-table {{ min-width: 68rem; }}
     }}
@@ -1946,9 +1946,9 @@ def render_dashboard(
     <div class="row g-3 mb-4">{metrics}
     </div>
 
-    <!-- Os seis cartoes, na ordem acordada para os tres paineis:
-         1 conexao com o gateway - 2 agendador - 3 conexoes monitoradas
-         4 chaves virtuais - 5 modelos cadastrados - 6 combos de resiliencia -->
+    <!-- The six cards, in the order agreed for the three dashboards:
+         1 gateway connection - 2 scheduler - 3 monitored connections
+         4 virtual keys - 5 registered models - 6 resilience combos -->
     <div class="row g-3 mb-4">
       <div class="col-lg-6">{render_gateway_card(gateway, db_path, lang)}</div>
       <div class="col-lg-6">{render_cron_card(cron, lang)}</div>

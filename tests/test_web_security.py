@@ -1,4 +1,4 @@
-"""Testes de superficie de ataque do painel: CSRF nas acoes e vazamento de segredo na API."""
+"""Attack surface tests of the dashboard: CSRF on the actions and secret leaks in the API."""
 
 import base64
 import json
@@ -15,7 +15,7 @@ from nine_rtksync import web as web_server
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Nao segue o 303: o teste precisa ver a resposta, nao o destino."""
+    """Does not follow the 303: the test needs to see the response, not the destination."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -83,7 +83,7 @@ class TestWebSecurity(unittest.TestCase):
         return {"Authorization": f"Basic {raw}"}
 
     def post(self, path, headers=None, body=b"idioma=pt"):
-        """Dispara o POST sem seguir o redirecionamento, para inspecionar a resposta."""
+        """Fires the POST without following the redirect, to inspect the response."""
         req = urllib.request.Request(f"{BASE}{path}", data=body, method="POST")
         for key, value in self.auth_header().items():
             req.add_header(key, value)
@@ -98,7 +98,7 @@ class TestWebSecurity(unittest.TestCase):
             return e.code, e.headers.get("Location", "")
 
     def assertRejected(self, result):
-        """A recusa devolve o usuario ao painel com o aviso, nao uma pagina de erro crua."""
+        """The refusal returns the user to the dashboard with the notice, not to a raw error page."""
         status, location = result
         self.assertEqual(status, 303)
         self.assertIn("tone=danger", location)
@@ -110,30 +110,30 @@ class TestWebSecurity(unittest.TestCase):
     # --- CSRF ---------------------------------------------------------------
 
     def test_cross_site_post_is_rejected(self):
-        """O Basic Auth vai junto num POST de outro site; sem esta barreira daria para
-        trocar a senha do painel a partir de uma pagina maliciosa."""
+        """Basic Auth goes along on a POST from another site; without this barrier it would be possible to
+        change the dashboard password from a malicious page."""
         self.assertRejected(self.post("/actions/language", {"Sec-Fetch-Site": "cross-site"}))
 
     def test_same_site_post_is_rejected(self):
-        """Subdominio tambem e outra origem."""
+        """A subdomain is another origin too."""
         self.assertRejected(self.post("/actions/language", {"Sec-Fetch-Site": "same-site"}))
 
     def test_cross_origin_by_origin_header_is_rejected(self):
-        """Navegador antigo, sem Sec-Fetch-Site: cai na comparacao de Origin com Host."""
+        """Old browser, without Sec-Fetch-Site: falls back to comparing Origin with Host."""
         self.assertRejected(self.post("/actions/language", {"Origin": "http://site-malicioso.example"}))
 
     def test_same_origin_post_is_accepted(self):
         self.assertAccepted(self.post("/actions/language", {"Sec-Fetch-Site": "same-origin"}))
 
     def test_direct_navigation_is_accepted(self):
-        """Sec-Fetch-Site: none e a navegacao digitada na barra de enderecos."""
+        """Sec-Fetch-Site: none is the navigation typed in the address bar."""
         self.assertAccepted(self.post("/actions/language", {"Sec-Fetch-Site": "none"}))
 
     def test_matching_origin_is_accepted(self):
         self.assertAccepted(self.post("/actions/language", {"Origin": BASE}))
 
     def test_non_browser_client_is_accepted(self):
-        """curl e scripts nao mandam nenhum dos dois cabecalhos e nao tem sessao a sequestrar."""
+        """curl and scripts send neither of the two headers and have no session to hijack."""
         self.assertAccepted(self.post("/actions/language"))
 
     def test_csrf_guard_also_covers_the_json_endpoints(self):
@@ -142,8 +142,8 @@ class TestWebSecurity(unittest.TestCase):
         )
 
     def test_a_mismatched_origin_wins_over_a_friendly_fetch_site(self):
-        """O Origin e a evidencia forte: checar Sec-Fetch-Site antes dele fazia um
-        valor inesperado do navegador recusar um POST legitimo do proprio painel."""
+        """Origin is the strong evidence: checking Sec-Fetch-Site before it made an
+        unexpected value from the browser refuse a legitimate POST of the dashboard itself."""
         self.assertRejected(
             self.post(
                 "/actions/language",
@@ -156,7 +156,7 @@ class TestWebSecurity(unittest.TestCase):
             self.post("/actions/language", {"Origin": BASE, "Sec-Fetch-Site": "valor-inesperado"})
         )
 
-    # --- Vazamento de segredo ----------------------------------------------
+    # --- Secret leaks ------------------------------------------------------
 
     def test_api_status_never_returns_credentials(self):
         req = urllib.request.Request(f"{BASE}/api/status")
@@ -172,7 +172,7 @@ class TestWebSecurity(unittest.TestCase):
         connection = payload["connections"][0]
         self.assertEqual(connection["id"], "conn-1")
         self.assertTrue(connection["isOAuth"])
-        # A linha bruta do banco carrega os tokens e nao pode ser serializada.
+        # The raw database row carries the tokens and cannot be serialized.
         for forbidden in ("accessToken", "refreshToken", "apiKey", "raw", "data"):
             self.assertNotIn(forbidden, connection)
 
@@ -187,7 +187,7 @@ class TestWebSecurity(unittest.TestCase):
             self.assertNotIn(secret, page)
 
     def test_the_401_body_never_teaches_the_credentials(self):
-        """A resposta de autenticacao nao pode ensinar a senha a quem ainda nao entrou."""
+        """The authentication response cannot teach the password to someone who has not signed in yet."""
         try:
             urllib.request.urlopen(f"{BASE}/", timeout=5)
             self.fail("deveria exigir autenticacao")
@@ -204,13 +204,13 @@ class TestWebSecurity(unittest.TestCase):
             req.add_header(key, value)
         with urllib.request.urlopen(req, timeout=5) as resp:
             page = resp.read().decode("utf-8")
-        # O banner explica que falta senha sem exibir qual e a de fabrica.
+        # The banner explains that a password is missing without showing the factory one.
         self.assertNotIn("admin / pathbit", page)
 
 
 class TestSecurityHeadersOnEveryResponse(unittest.TestCase):
-    """Sobe o proprio servidor: o unittest ordena as classes pelo nome e esta
-    roda antes de TestWebSecurity, que e quem monta o outro fixture."""
+    """Starts its own server: unittest orders the classes by name and this one runs
+    before TestWebSecurity, which is the one that sets up the other fixture."""
 
     SECOND_PORT = PORT + 1
     ORIGIN = f"http://127.0.0.1:{PORT + 1}"
@@ -278,7 +278,7 @@ class TestSecurityHeadersOnEveryResponse(unittest.TestCase):
             self.assertIsNotNone(headers.get(name), f"{name} ausente em /")
 
     def test_the_401_body_carries_every_header(self):
-        """E o corpo que o navegador exibe quando se aperta ESC: tem de estar protegido."""
+        """And the body the browser shows when ESC is pressed: it has to be protected."""
         headers = self.headers_of("/", authenticated=False)
         for name in self.REQUIRED_HEADERS:
             self.assertIsNotNone(headers.get(name), f"{name} ausente no 401")
@@ -295,17 +295,17 @@ class TestSecurityHeadersOnEveryResponse(unittest.TestCase):
 
     def test_the_policy_allows_exactly_the_origins_the_page_uses(self):
         csp = self.headers_of("/").get("Content-Security-Policy")
-        # Bootstrap e os icones vem do jsDelivr; as fontes, do Google.
+        # Bootstrap and the icons come from jsDelivr; the fonts, from Google.
         self.assertIn("https://cdn.jsdelivr.net", csp)
         self.assertIn("https://fonts.gstatic.com", csp)
-        # E nada alem disso: sem destino para exfiltrar e sem enquadramento.
+        # And nothing beyond that: no destination to exfiltrate to and no framing.
         self.assertIn("connect-src 'self'", csp)
         self.assertIn("frame-ancestors 'none'", csp)
         self.assertIn("form-action 'self'", csp)
         self.assertIn("base-uri 'none'", csp)
 
     def test_no_header_is_emitted_twice(self):
-        """O helper nao pode duplicar um cabecalho que a rota ja tenha enviado."""
+        """The helper cannot duplicate a header the route has already sent."""
         headers = self.headers_of("/")
         for name in self.REQUIRED_HEADERS:
             self.assertEqual(len(headers.get_all(name) or []), 1, f"{name} duplicado")

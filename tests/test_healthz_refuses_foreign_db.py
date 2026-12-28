@@ -1,8 +1,8 @@
-"""O `/healthz` só diz que o banco está pronto quando ele é mesmo deste gateway.
+"""`/healthz` only says the database is ready when it really belongs to this gateway.
 
-Antes bastava o arquivo existir. Um `data.sqlite` de outro projeto, ou um
-arquivo que nem é SQLite, deixava o container saudável enquanto todo ciclo
-falhava. A pergunta agora é a mesma que o ciclo faz: `gateway.banco_utilizavel`.
+Before, the file existing was enough. A `data.sqlite` from another project, or a
+file that is not even SQLite, left the container healthy while every cycle
+failed. The question is now the same one the cycle asks: `gateway.db_is_usable`.
 """
 
 import os
@@ -75,7 +75,7 @@ class TestHealthzRefusesForeignDb(unittest.TestCase):
             self.assertEqual(self._healthz(), (503, "DATABASE_NOT_READY"))
 
     def test_repeating_the_probe_does_not_open_the_database_every_time(self):
-        # Sem sessão nem senha: quem repete o pedido não faz o SQLite ser aberto a cada vez.
+        # No session and no password: repeating the request does not make SQLite be opened every time.
         self._create_db(GATEWAY_DB)
         self.assertEqual(self._healthz(), (200, "OK"))
         url = f"http://127.0.0.1:{self.server.server_address[1]}/healthz"

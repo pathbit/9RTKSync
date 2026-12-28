@@ -1,13 +1,13 @@
-"""Toda página servida declara o ícone da aba.
+"""Every page served declares the tab icon.
 
-`/favicon.ico` responde 401 atrás do Basic Auth, então o navegador não consegue
-buscá-lo: sem um `<link rel="icon">` embutido, a aba fica com o quadrado
-genérico. O painel é uma aba que o operador deixa aberta o dia inteiro, e três
-abas genéricas lado a lado são indistinguíveis.
+`/favicon.ico` answers 401 behind Basic Auth, so the browser cannot fetch it:
+without an embedded `<link rel="icon">`, the tab is left with the generic
+square. The dashboard is a tab the operator keeps open all day, and three
+generic tabs side by side cannot be told apart.
 
-O ícone vai como data URI justamente por isso — não depende de requisição, e
-por isso funciona também na página de erro, que é servida antes de qualquer
-autenticação.
+The icon goes as a data URI for exactly that reason — it depends on no request,
+and so it also works on the error page, which is served before any
+authentication.
 """
 
 import pathlib
@@ -28,7 +28,7 @@ class EveryPageHasAnIcon(unittest.TestCase):
         self.source = RENDER.read_text(encoding="utf-8")
 
     def test_the_icon_is_a_single_constant(self):
-        """Duplicar o SVG em cada página é como as duas cópias divergem."""
+        """Duplicating the SVG on each page is how the two copies drift apart."""
         self.assertIsNotNone(
             re.search(r"^FAVICON = ", self.source, re.M),
             "o ícone tem de ser uma constante no topo do módulo",
@@ -40,7 +40,7 @@ class EveryPageHasAnIcon(unittest.TestCase):
         )
 
     def test_every_served_document_declares_the_icon(self):
-        """Conta os <head> e exige um <link rel=icon> para cada um."""
+        """Counts the <head> tags and requires a <link rel=icon> for each one."""
         heads = self.source.count("<head>")
         icons = len(re.findall(r'<link rel="icon" href="\{FAVICON\}">', self.source))
         self.assertEqual(
@@ -51,7 +51,7 @@ class EveryPageHasAnIcon(unittest.TestCase):
         )
 
     def test_the_icon_needs_no_request(self):
-        """Um href para arquivo seria buscado, e /favicon.ico responde 401."""
+        """An href to a file would be fetched, and /favicon.ico answers 401."""
         self.assertTrue(
             render.FAVICON.startswith("data:"),
             "o ícone precisa ser data URI: qualquer URL seria buscada e levaria 401",

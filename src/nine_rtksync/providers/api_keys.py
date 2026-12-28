@@ -39,11 +39,10 @@ class ApiKeyProvider(BaseProvider):
         self.opener = opener
 
     def can_handle(self, conn: ConnectionRecord) -> bool:
-        # Uma instancia local carrega uma chave de fachada, entao `has_api_key`
-        # sozinho tambem casaria com ela. Como este provider vem antes do
-        # LocalProvider na lista, o laco daria break aqui e o catalogo local
-        # nunca seria descoberto -- e por isso que o Ollama local aparecia sem
-        # modelo nenhum no painel.
+        # A local instance carries a facade key, so `has_api_key` alone would match it
+        # too. Since this provider comes before LocalProvider in the list, the loop
+        # would break here and the local catalog would never be discovered -- which is
+        # why local Ollama showed up with no model at all on the dashboard.
         return conn.has_api_key and not conn.is_local
 
     def check_and_refresh(
@@ -70,7 +69,7 @@ class ApiKeyProvider(BaseProvider):
         # 3. Ask the provider whether the key still works.
         #
         # This used to stamp testStatus = "ok" unconditionally, which is why the
-        # panel showed every API key as healthy: nothing had ever been verified,
+        # dashboard showed every API key as healthy: nothing had ever been verified,
         # and a revoked key stayed green until a real request failed.
         if self.validate_credentials:
             result = check_api_key(

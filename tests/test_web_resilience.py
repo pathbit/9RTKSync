@@ -1,4 +1,4 @@
-"""Testes de resiliência do servidor web: desconexão do cliente e custo do /healthz."""
+"""Web server resilience tests: client disconnection and the cost of /healthz."""
 
 import os
 import socket
@@ -15,7 +15,7 @@ from nine_rtksync import web as web_server
 
 
 class TestHealthzResilience(unittest.TestCase):
-    """Cobre o BrokenPipeError do health check do Docker e o custo da sondagem ao gateway."""
+    """Covers the BrokenPipeError of the Docker health check and the cost of probing the gateway."""
 
     @classmethod
     def setUpClass(cls):
@@ -51,7 +51,7 @@ class TestHealthzResilience(unittest.TestCase):
         web_server._gateway_probe_cache.clear()
 
     def test_server_is_multi_threaded(self):
-        """Sem multi-thread, uma requisição lenta bloqueia o health check do Docker."""
+        """Without multi-threading, a slow request blocks the Docker health check."""
         self.assertIsInstance(self.server, web_server.QuietThreadingHTTPServer)
         self.assertTrue(self.server.daemon_threads)
 
@@ -61,10 +61,10 @@ class TestHealthzResilience(unittest.TestCase):
             self.assertEqual(resp.read(), b"OK")
 
     def test_healthz_sends_exactly_one_well_formed_response(self):
-        """O teste anterior so olhava corpo e status, e por isso passava enquanto o
-        servidor levantava NameError depois de escrever a resposta: o cliente ja
-        tinha recebido tudo. Content-Length prova que houve uma unica resposta
-        completa, montada antes de qualquer escrita."""
+        """The previous test only looked at body and status, and so it passed while the
+        server raised NameError after writing the response: the client had already
+        received everything. Content-Length proves that there was a single complete
+        response, assembled before any write."""
         with urllib.request.urlopen(self.health_url, timeout=5) as resp:
             body = resp.read()
             self.assertEqual(resp.status, 200)
@@ -73,25 +73,25 @@ class TestHealthzResilience(unittest.TestCase):
             self.assertEqual(resp.headers["Cache-Control"], "no-store")
 
     def test_healthz_does_not_raise_inside_the_handler(self):
-        """Uma excecao apos a resposta nao aparece para o cliente, so no log do
-        container. Sondar duas vezes garante que o handler termina inteiro."""
+        """An exception after the response does not show up for the client, only in the
+        container log. Probing twice guarantees that the handler finishes completely."""
         for _ in range(2):
             with urllib.request.urlopen(self.health_url, timeout=5) as resp:
                 self.assertEqual(resp.status, 200)
         self.assertGreater(self.server.socket.fileno(), 0)
 
     def test_client_disconnect_does_not_crash_the_server(self):
-        """O probe do Docker fecha o socket cedo; isso não pode virar traceback nem derrubar o servidor."""
+        """The Docker probe closes the socket early; that cannot become a traceback or bring the server down."""
         for _ in range(5):
             s = socket.create_connection((self.host, self.port), timeout=5)
             s.sendall(b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
-            # Fecha imediatamente, sem ler a resposta: é exatamente o que produzia
-            # BrokenPipeError: [Errno 32] em serve_healthz.
+            # Closes immediately, without reading the response: it is exactly what produced
+            # BrokenPipeError: [Errno 32] in serve_healthz.
             s.close()
 
         time.sleep(0.3)
 
-        # O servidor tem que continuar atendendo normalmente depois disso.
+        # The server has to keep answering normally after this.
         with urllib.request.urlopen(self.health_url, timeout=5) as resp:
             self.assertEqual(resp.status, 200)
 
@@ -102,7 +102,7 @@ class TestHealthzResilience(unittest.TestCase):
             try:
                 with urllib.request.urlopen(self.health_url, timeout=5) as r:
                     results.append(r.status)
-            except Exception as e:  # pragma: no cover - falha explícita no assert abaixo
+            except Exception as e:  # pragma: no cover - explicit failure in the assert below
                 results.append(str(e))
 
         threads = [threading.Thread(target=hit) for _ in range(8)]
@@ -115,16 +115,16 @@ class TestHealthzResilience(unittest.TestCase):
 
 
 class TestQuietHandleError(unittest.TestCase):
-    """handle_error nao pode imprimir traceback quando o cliente apenas desconectou.
+    """handle_error must not print a traceback when the client only disconnected.
 
-    Regressao do erro reportado em producao:
+    Regression of the error reported in production:
         File ".../web.py", line 116, in serve_healthz
             self.wfile.write(b"OK")
         BrokenPipeError: [Errno 32] Broken pipe
     """
 
     def _server_stub(self):
-        # Instancia sem __init__ para nao abrir socket: so exercita handle_error.
+        # Instance without __init__ so as not to open a socket: only exercises handle_error.
         return web_server.QuietThreadingHTTPServer.__new__(web_server.QuietThreadingHTTPServer)
 
     def _capture(self, exc):
@@ -159,12 +159,12 @@ class TestQuietHandleError(unittest.TestCase):
         handler.wfile = ExplodingWriter()
         handler.close_connection = False
 
-        handler.write_body(b"OK")  # nao pode propagar
+        handler.write_body(b"OK")  # must not propagate
         self.assertTrue(handler.close_connection)
 
 
 class TestGatewayProbeCache(unittest.TestCase):
-    """A sondagem ao gateway não pode acontecer a cada probe: ela faz I/O de rede de até 3s."""
+    """The gateway probe cannot happen on every probe: it does network I/O of up to 3s."""
 
     def setUp(self):
         web_server._gateway_probe_cache.clear()
@@ -179,7 +179,7 @@ class TestGatewayProbeCache(unittest.TestCase):
         class FakeHandler(web_server.DashboardHandler):
             router_url = url
 
-            def __init__(self):  # não instancia socket: só exercita probe_gateway
+            def __init__(self):  # does not instantiate a socket: only exercises probe_gateway
                 pass
 
         original_urlopen = web_server.urllib.request.urlopen
@@ -207,14 +207,14 @@ class TestGatewayProbeCache(unittest.TestCase):
         for _ in range(10):
             self.assertTrue(handler.probe_gateway())
 
-        # 10 chamadas ao /healthz, uma única ida à rede.
+        # 10 calls to /healthz, a single trip to the network.
         self.assertEqual(len(self.calls), 1)
 
     def test_cache_expires_after_the_ttl(self):
         handler = self._handler_with_fake_probe("http://gateway.invalido:20128")
         handler.probe_gateway()
 
-        # Envelhece a entrada de cache além do TTL.
+        # Ages the cache entry beyond the TTL.
         cached_at, cached_ok = web_server._gateway_probe_cache["http://gateway.invalido:20128"]
         web_server._gateway_probe_cache["http://gateway.invalido:20128"] = (
             cached_at - web_server.GATEWAY_PROBE_TTL_SECONDS - 1,

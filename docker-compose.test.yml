@@ -1,13 +1,13 @@
-# Stack de teste isolada: gateway real + este sincronizador.
+# Isolated test stack: real gateway + this synchronizer.
 #
-# Nome de projeto, nomes de container e portas proprios, para conviver com
-# qualquer outra stack na mesma maquina. Tudo preso em 127.0.0.1 -- o painel le
-# credencial, e nada disso vai para a rede.
+# Its own project name, container names and ports, so it can live alongside any
+# other stack on the same machine. Everything is held to 127.0.0.1 -- the
+# dashboard reads credentials, and none of this goes to the network.
 #
 #   docker compose -f docker-compose.test.yml up -d
 #   docker compose -f docker-compose.test.yml down -v
 #
-# Nao depende de nenhuma stack de artigo: e uma stack do proprio repositorio.
+# It depends on no article stack: it is a stack of the repository itself.
 
 name: 9rtksync-test
 
@@ -26,12 +26,12 @@ services:
       - PORT=20128
       - HOSTNAME=0.0.0.0
       - NODE_ENV=production
-      # Obrigatorias e sem valor padrao: um default publicado em arquivo de
-      # exemplo vira a credencial real de quem so copiou e colou.
+      # Required and with no default: a default published in an example file becomes
+      # the real credential of whoever just copied and pasted it.
       - INITIAL_PASSWORD=${INITIAL_PASSWORD:?defina INITIAL_PASSWORD no .env}
       - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET no .env (openssl rand -hex 32)}
-      # O login e a chave de API sao os ajustes requireLogin e requireApiKey do
-      # proprio gateway, ligados os dois num volume novo (docs/wiki/Remote-Access.md).
+      # Sign-in and the API key are the gateway's own requireLogin and requireApiKey
+      # settings, both enabled on a new volume (docs/wiki/Remote-Access.md).
     volumes:
       - gateway_data:/app/data
     healthcheck:
@@ -42,7 +42,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
-      # O primeiro boot roda migracoes e cria o banco.
+      # The first boot runs migrations and creates the database.
       start_period: 45s
 
   9rtk-test-sync:
@@ -53,14 +53,14 @@ services:
     image: ghcr.io/pathbit/9rtksync:local
     container_name: 9rtk-test-sync
     hostname: 9rtk-test-sync
-    # O 9Router escreve como node (UID 1000). Ambos criam arquivos no mesmo
-    # volume e precisam preservar a capacidade de escrita do gateway.
+    # 9Router writes as node (UID 1000). Both create files in the same volume and
+    # must keep the gateway able to write.
     user: "1000:1000"
     networks:
       - 9rtksync-test-net
     restart: unless-stopped
     ports:
-      # Porta interna 9090 nos tres sincronizadores; publicada em 19091 aqui.
+      # Internal port 9090 in all three synchronizers; published on 19091 here.
       - "127.0.0.1:19091:9090"
     environment:
       - DATA_DIR=/app/data/db
@@ -81,7 +81,7 @@ services:
       - COMBOS_SYNC_ENABLED=${COMBOS_SYNC_ENABLED:-1}
       - LOG_DIR=/app/data/logs
       - LOG_LEVEL=INFO
-      # Desligada na stack de teste: o CI nao deve sair para a internet.
+      # Disabled in the test stack: CI must not reach out to the internet.
       - CREDENTIAL_CHECK_ENABLED=0
     volumes:
       - gateway_data:/app/data
@@ -101,6 +101,6 @@ volumes:
 networks:
   9rtksync-test-net:
     name: 9rtksync-test-net
-    # Rede propria tambem na bancada de teste. Na rede default, duas stacks
-    # no mesmo daemon resolvem o mesmo nome curto e nao da para saber a qual
-    # gateway o sincronizador se conectou.
+    # The test bench has its own network too. On the default network, two stacks on
+    # the same daemon resolve the same short name and there is no telling which
+    # gateway the synchronizer connected to.

@@ -77,11 +77,11 @@ def parse_iso_or_str_to_ms(val: Any) -> Optional[int]:
         except Exception:
             pass
         else:
-            # Carimbo SEM fuso e lido como UTC, que e como os gateways gravam --
-            # o mesmo criterio de `models.parse_instant`. Deixar o Python assumir
-            # o fuso da maquina fazia este modulo e o models discordarem em horas
-            # sobre o MESMO campo: um apagava a trava de rate limit por
-            # considera-la vencida enquanto o outro ainda a desenhava na tela.
+            # A timestamp with NO time zone is read as UTC, which is how the gateways write
+            # it -- the same rule as `models.parse_instant`. Letting Python assume the
+            # machine's time zone made this module and models disagree by hours about the
+            # SAME field: one erased the rate-limit lock because it considered it expired
+            # while the other still drew it on the screen.
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             return int(dt.timestamp() * 1000)

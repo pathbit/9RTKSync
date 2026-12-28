@@ -72,51 +72,53 @@ class Settings:
     web_host: str = "0.0.0.0"
     web_port: int = 9090
     router_url: str = "http://127.0.0.1:20128"
-    # Chave do gateway para ler o catálogo de modelos (ROUTER_API_KEY). Quando
-    # informada, vale no lugar de qualquer chave lida do banco -- há variantes
-    # do gateway que guardam ali só o hash. Fora do repr: é um segredo.
+    # Gateway key to read the model catalog (ROUTER_API_KEY). When provided, it is
+    # used instead of any key read from the database -- some gateway variants store
+    # only the hash there. Kept out of repr: it is a secret.
     router_api_key: str = field(default="", repr=False)
     module: str = "all"
     credential_paths: List[str] = None
     dashboard_user: str = "admin"
-    # Sem senha de fabrica: um valor estatico e, por definicao, uma credencial
-    # publica. O primeiro acesso e feito com a credencial de recuperacao, que e
-    # sorteada no primeiro boot e gravada com modo 0600.
+    # No factory password: a static value is, by definition, a public credential.
+    # The first access is made with the recovery credential, which is drawn at
+    # random on first boot and written with mode 0600.
     dashboard_password: str = ""
     cron_interval: int = 300
     cron_enabled: bool = True
-    # Gestão dos combos de resiliência. Desligada (COMBOS_SYNC_ENABLED=0), o
-    # ciclo não insere, não altera e não remove combo nenhum no gateway.
+    # Management of the resilience combos. Disabled (COMBOS_SYNC_ENABLED=0), the
+    # cycle inserts, changes and removes no combo in the gateway.
     combos_sync_enabled: bool = True
-    # Validação viva das credenciais: pergunta ao provedor se a chave ainda é
-    # aceita, em vez de pintar a linha de verde só porque existe uma chave.
+    # Live credential validation: asks the provider whether the key is still
+    # accepted, instead of painting the row green just because a key exists.
     validate_credentials: bool = True
     validation_timeout: float = 8.0
-    # Quando DASHBOARD_USER/DASHBOARD_PASSWORD vêm explicitamente do ambiente, elas
-    # passam a ser a fonte de verdade e o arquivo salvo pela tela é ignorado. É o
-    # que permite operar 100% headless (Docker, Kubernetes, CI) sem abrir o painel.
+    # When DASHBOARD_USER/DASHBOARD_PASSWORD come explicitly from the environment,
+    # they become the source of truth and the file saved by the screen is ignored.
+    # That is what allows running 100% headless (Docker, Kubernetes, CI) without
+    # opening the dashboard.
     dashboard_auth_from_env: bool = False
-    # Proxies reversos cujo `X-Forwarded-For` vale (TRUSTED_PROXIES).
+    # Reverse proxies whose `X-Forwarded-For` is honored (TRUSTED_PROXIES).
     trusted_proxies: tuple = ()
-    # Nomes, além dos óbvios, a que o painel atende (ALLOWED_HOSTS).
+    # Names, besides the obvious ones, the dashboard answers to (ALLOWED_HOSTS).
     allowed_hosts: tuple = ()
 
     def get_recovery_file_path(self) -> str:
-        """Caminho do arquivo que guarda o hash de recuperação gerado localmente."""
+        """Path of the file that holds the locally generated recovery hash."""
         return os.path.join(os.path.dirname(self.get_auth_file_path()), RECOVERY_FILE_NAME)
 
     def get_recovery_hash(self) -> str:
-        """Hash de recuperação em vigor (ambiente ou gerado no primeiro boot)."""
+        """Recovery hash in force (from the environment or generated on first boot)."""
         return resolve_recovery_hash(self.get_recovery_file_path())
 
     def recovery_folder_ready(self) -> bool:
-        """Se já existe a pasta onde a credencial de recuperação é gravada."""
+        """Whether the folder where the recovery credential is written already exists."""
         return os.path.isdir(os.path.dirname(self.get_recovery_file_path()))
 
     def ensure_recovery_hash(self) -> Tuple[str, bool]:
-        """Garante a existência do hash de recuperação. Devolve (hash, foi_gerado_agora).
+        """Ensures the recovery hash exists. Returns (hash, was_generated_now).
 
-        Sem a pasta ainda, não gera: um hash só em memória não abriria o painel.
+        Without the folder yet, it does not generate one: a hash held only in memory
+        would not open the dashboard.
         """
         file_path = self.get_recovery_file_path()
         if not self.recovery_folder_ready() and not resolve_recovery_hash(file_path):
@@ -124,17 +126,17 @@ class Settings:
         return ensure_recovery_hash(file_path)
 
     def get_stored_credentials(self) -> Optional[Tuple[str, str]]:
-        """Credenciais gravadas pela tela, ou None quando o ambiente é autoritativo."""
+        """Credentials written by the screen, or None when the environment is authoritative."""
         if self.dashboard_auth_from_env:
             return None
-        # O SQLite do painel e a fonte de verdade; o .dashboard_auth.json so
-        # existe para nao trancar quem ja tinha senha antes desta mudanca.
+        # The dashboard SQLite is the source of truth; .dashboard_auth.json only exists
+        # so that whoever already had a password before this change is not locked out.
         return read_db_credentials(self.get_prefs_path()) or read_stored_credentials(
             self.get_auth_file_path()
         )
 
     def verify_credentials(self, user: str, password: str) -> bool:
-        """Valida um par usuário/senha, incluindo a credencial de recuperação."""
+        """Validates a username/password pair, including the recovery credential."""
         return verify_credentials(
             user,
             password,
@@ -145,22 +147,22 @@ class Settings:
         )
 
     def is_recovery_credential(self, user: str, password: str) -> bool:
-        """A credencial de recuperação: `admin` com o valor em vigor."""
+        """The recovery credential: `admin` with the value in force."""
         return is_recovery_credential(user, password, self.get_recovery_hash())
 
     def get_local_user(self) -> str:
-        """O nome da conta local do painel: o gravado pela tela, senão o do ambiente."""
+        """The local dashboard account name: saved from the screen, else from the environment."""
         stored = self.get_stored_credentials()
         return stored[0] if stored else (self.dashboard_user or "admin")
 
     def get_prefs_path(self) -> str:
-        """Banco SQLite do painel, onde vivem preferencias e credenciais."""
+        """The dashboard SQLite database, where preferences and credentials live."""
         from .prefs import resolve_prefs_path
 
         return resolve_prefs_path(os.path.dirname(self.get_auth_file_path()))
 
     def has_stored_password(self) -> bool:
-        """Se ja existe senha definida pelo usuario no banco do painel."""
+        """Whether a user-defined password already exists in the dashboard database."""
         if self.dashboard_auth_from_env:
             return True
         return read_db_credentials(self.get_prefs_path()) is not None
@@ -169,16 +171,16 @@ class Settings:
         """Return the filesystem path for persisted dashboard credentials."""
         base_dir = os.environ.get("DATA_DIR", "")
         if base_dir:
-            # Pasta indicada pelo operador: é nossa, e nasce aqui.
+            # Folder given by the operator: it is ours, and it is created here.
             try:
                 os.makedirs(base_dir, exist_ok=True)
             except OSError:
                 base_dir = ""
         elif self.db_path:
-            # A pasta do banco é do gateway, que a cria ao subir: criada aqui,
-            # com o usuário do sincronizador, ele não conseguia escrever nela.
-            # Enquanto não existe, o caminho já é este -- cair para $HOME
-            # gravava a senha do painel fora do volume de dados.
+            # The database folder belongs to the gateway, which creates it when it starts:
+            # created here, with the synchronizer's user, the gateway could not write to it.
+            # While it does not exist, the path is already this one -- falling back to $HOME
+            # wrote the dashboard password outside the data volume.
             base_dir = os.path.dirname(self.db_path)
             try:
                 os.stat(base_dir)
@@ -212,23 +214,23 @@ class Settings:
         return self.dashboard_user, self.dashboard_password
 
     def is_default_password(self) -> bool:
-        """Se o painel ainda roda sem senha propria.
+        """Whether the dashboard is still running without its own password.
 
-        O aviso de seguranca depende disto: ele some assim que existe uma senha
-        gravada no SQLite, e nao pela comparacao com um texto fixo qualquer.
+        The security warning depends on this: it goes away as soon as a password is
+        saved in SQLite, not by comparison with some fixed text.
         """
         return not self.has_stored_password()
 
     def check_password_strength(self, new_pass: str) -> list:
-        """Chaves de traducao das regras de senha que o valor nao cumpre."""
+        """Translation keys of the password rules the value does not meet."""
         return validate_password_strength(new_pass)
 
     def update_auth_credentials(self, user: str, new_pass: str) -> bool:
-        """Grava as credenciais do painel no SQLite, como hash.
+        """Writes the dashboard credentials to SQLite, as a hash.
 
-        Recusa senha fraca: a politica de forca e obrigatoria. Em modo headless
-        o ambiente e imutavel pela tela, e gravar aqui criaria estado fantasma
-        que get_auth_credentials nunca leria.
+        A weak password is refused: the strength policy is mandatory. In headless mode
+        the environment cannot be changed from the screen, and writing here would
+        create ghost state that get_auth_credentials would never read.
         """
         if self.dashboard_auth_from_env:
             return False
@@ -243,14 +245,14 @@ class Settings:
 
         self.dashboard_user = final_user
         self.dashboard_password = new_pass
-        # O arquivo em texto puro perde a razao de existir assim que a senha
-        # passa a viver no banco.
+        # The plain-text file loses its reason to exist as soon as the password lives in
+        # the database.
         try:
             os.remove(self.get_auth_file_path())
         except OSError:
-            # O arquivo ja pode nao existir -- e o caso comum, porque a senha
-            # nasce direto no banco. Falhar aqui reverteria uma troca de senha
-            # que ja deu certo.
+            # The file may no longer exist -- and that is the common case, because the
+            # password is created straight in the database. Failing here would revert a
+            # password change that had already worked.
             pass
         return True
 
@@ -271,8 +273,8 @@ class Settings:
             os.path.join(host_home, ".gemini", "oauth_creds.json"),
             os.path.join(host_home, ".gemini", "jetski-standalone-oauth-token"),
             os.path.join(host_home, ".config", "antigravity", "jetski-standalone-oauth-token"),
-            # O caminho fixo é o HOME do processo dentro do container: com um
-            # HOST_HOME informado que não existe, ele também não é lido.
+            # The fixed path is the HOME of the process inside the container: with a given
+            # HOST_HOME that does not exist, it is not read either.
             "/root/.gemini/jetski-standalone-oauth-token" if os.path.isdir(host_home) else "",
         ]
         valid_paths = [p for p in default_paths if p]
@@ -300,13 +302,13 @@ class Settings:
             if not db_path:
                 db_path = candidate_dbs[0]
 
-        # Quem manda no modo "credencial gerida pelo ambiente" e a SENHA, nunca o
-        # nome de usuario: nome sozinho nao e credencial. Com a regra anterior,
-        # o docker-compose de exemplo (DASHBOARD_USER=admin e
-        # DASHBOARD_PASSWORD vazia) marcava a autenticacao como autoritativa do
-        # ambiente, e o painel recusava para sempre definir a senha pela tela.
-        # A instalacao ficava presa na credencial de recuperacao e o aviso de
-        # seguranca nunca sumia, porque nunca havia senha gravada no SQLite.
+        # What decides the "credential managed by the environment" mode is the PASSWORD,
+        # never the username: a name alone is not a credential. With the previous rule,
+        # the example docker-compose (DASHBOARD_USER=admin and an empty
+        # DASHBOARD_PASSWORD) marked authentication as authoritative from the
+        # environment, and the dashboard refused forever to set a password on the
+        # screen. The install stayed stuck on the recovery credential and the security
+        # warning never went away, because no password was ever saved in SQLite.
         env_user = os.environ.get("DASHBOARD_USER")
         env_pass = os.environ.get("DASHBOARD_PASSWORD")
         d_user = env_user or "admin"
@@ -315,9 +317,9 @@ class Settings:
 
         sync_int = _env_number("SYNC_INTERVAL", os.environ.get("SYNC_INTERVAL", "300"), 300)
         cron_int = _env_number("CRON_INTERVAL", os.environ.get("CRON_INTERVAL", ""), sync_int)
-        # Liga-desliga lidos pelo mesmo critério: 1, true, yes e on ligam (em
-        # qualquer caixa); qualquer outra palavra desliga -- "False" e "OFF"
-        # deixavam o recurso ligado. Vazio vale como ausente: o padrão é ligado.
+        # On/off switches read by the same rule: 1, true, yes and on enable (in any
+        # case); any other word disables -- "False" and "OFF" used to leave the feature
+        # on. Empty counts as absent: the default is enabled.
         cron_on = _is_truthy(os.environ.get("CRON_ENABLED", "1").strip() or "1")
         validate_on = _is_truthy(os.environ.get("CREDENTIAL_CHECK_ENABLED", "1").strip() or "1")
         combos_on = _is_truthy(os.environ.get("COMBOS_SYNC_ENABLED", "1").strip() or "1")

@@ -1,18 +1,18 @@
-"""Regressões do despacho de providers e da contagem de renovações.
+"""Regressions of the provider dispatch and of the refresh count.
 
-Cada teste aqui nasceu de um apontamento da revisão automática do PR. O que eles
-protegem, em uma frase cada:
+Each test here was born from a comment of the automated PR review. What they
+protect, one sentence each:
 
-- uma conexão local carrega chave de fachada, então o handler genérico de chave
-  a engolia antes do handler local e o catálogo nunca era descoberto;
-- carimbar o horário de uma verificação virava "credencial renovada" no resumo
-  do ciclo;
-- a chave recém-descoberta no host não era a que ia para o provedor;
-- um catálogo vazio (instalação nova, sem modelo) era relatado como instância
-  fora do ar;
-- 5xx do provedor virava "credencial válida";
-- um `baseUrl` próprio (Azure, proxy) perdia para o casamento por substring do
-  nome, e a chave saía para o endereço público do fornecedor.
+- a local connection carries a placeholder key, so the generic key handler
+  swallowed it before the local handler and the catalog was never discovered;
+- stamping the time of a check turned into "credential refreshed" in the cycle
+  summary;
+- the key newly discovered on the host was not the one sent to the provider;
+- an empty catalog (new installation, no model) was reported as an instance that
+  is down;
+- a 5xx from the provider turned into "valid credential";
+- a custom `baseUrl` (Azure, proxy) lost to the substring match on the name, and
+  the key went out to the public address of the vendor.
 """
 
 import http.client
@@ -42,7 +42,7 @@ def connection(provider: str, **data) -> ConnectionRecord:
 
 
 class TestLocalIsNotTakenByKeyHandler(unittest.TestCase):
-    """O sintoma era o Ollama local aparecendo sem modelo nenhum no painel."""
+    """The symptom was the local Ollama showing up with no model at all on the dashboard."""
 
     def setUp(self):
         self.local = connection(
@@ -58,7 +58,7 @@ class TestLocalIsNotTakenByKeyHandler(unittest.TestCase):
         self.assertTrue(LocalProvider().can_handle(self.local))
 
     def test_exactly_one_handler_claims_it_and_it_is_the_local_one(self):
-        # Reproduz o laço do motor, inclusive a ordem em que ele monta a lista.
+        # Reproduces the engine loop, including the order in which it builds the list.
         order = [ApiKeyProvider(), LocalProvider()]
         chosen = [p for p in order if p.can_handle(self.local)]
         self.assertEqual(len(chosen), 1)
@@ -71,7 +71,7 @@ class TestLocalIsNotTakenByKeyHandler(unittest.TestCase):
 
 
 class TestCheckIsNotRenewal(unittest.TestCase):
-    """"N renovadas" precisa significar N credenciais trocadas."""
+    """"N refreshed" has to mean N credentials replaced."""
 
     def test_a_plain_validation_does_not_count_as_a_renewal(self):
         provider = ApiKeyProvider(validate_credentials=True)
@@ -81,7 +81,7 @@ class TestCheckIsNotRenewal(unittest.TestCase):
         ):
             renewed, data, _ = provider.check_and_refresh(connection("groq", apiKey="gsk_a"))
         self.assertFalse(renewed, "verificar chave nao e renovar chave")
-        # Mas o resultado da verificacao tem de ser gravado assim mesmo.
+        # But the result of the check has to be written all the same.
         self.assertIsNotNone(data)
         self.assertEqual(data["testStatus"], "active")
 
@@ -121,7 +121,7 @@ class TestEmptyCatalogIsNotAnOutage(unittest.TestCase):
     def test_an_instance_answering_with_no_model_is_still_up(self):
         provider = LocalProvider()
         conn = connection("openai-compatible-local", baseUrl="http://127.0.0.1:11434/v1")
-        # Erro vazio = respondeu; lista vazia = nenhum modelo baixado ainda.
+        # Empty error = it answered; empty list = no model downloaded yet.
         with unittest.mock.patch.object(LocalProvider, "discover_models", return_value=([], "")):
             _, data, msgs = provider.check_and_refresh(conn)
         self.assertEqual(data["testStatus"], "active")
@@ -137,7 +137,7 @@ class TestEmptyCatalogIsNotAnOutage(unittest.TestCase):
 
 class TestLocalInstanceKeyWithLineBreak(unittest.TestCase):
     def test_it_is_not_sent_and_the_error_does_not_quote_it(self):
-        """O cliente HTTP recusa o cabeçalho e cita o valor inteiro: isso ia para o log e para a tela."""
+        """The HTTP client refuses the header and quotes the whole value: that went to the log and the screen."""
         key = "sk-SEGREDO-DA-INSTANCIA\n"
         with unittest.mock.patch(
             "nine_rtksync.providers.local.urllib.request.urlopen",
@@ -164,7 +164,7 @@ class TestLocalInstanceKeyWithLineBreak(unittest.TestCase):
 
 
 class TestLocalInstanceNonHttpResponse(unittest.TestCase):
-    """Outro serviço na porta, ou resposta cortada: a instância não respondeu, e o ciclo não ganha um erro."""
+    """Another service on the port, or a cut response: the instance did not answer, and the cycle gains no error."""
 
     ERRORS = (http.client.BadStatusLine("SSH-2.0-OpenSSH\x1b[31m"), http.client.IncompleteRead(b"{", 10))
 
@@ -177,7 +177,7 @@ class TestLocalInstanceNonHttpResponse(unittest.TestCase):
                     models, message = LocalProvider().discover_models("http://127.0.0.1:11434/v1", "sk-FAKE")
                 self.assertEqual(models, [])
                 self.assertEqual(message, f"the answer is not HTTP ({type(error).__name__})")
-                # Uma resposta cortada num caminho não diz nada sobre os outros.
+                # A cut response on one path says nothing about the others.
                 self.assertEqual(open_url.call_count, 3)
 
     def test_the_connection_is_marked_unreachable(self):
@@ -191,10 +191,10 @@ class TestLocalInstanceNonHttpResponse(unittest.TestCase):
 
 
 class TestUnbuildableLocalRequest(unittest.TestCase):
-    """O erro levantado antes da rede cita o endereço ou um caractere da chave: fica só o tipo."""
+    """The error raised before the network quotes the address or a character of the key: only the type stays."""
 
     def test_a_key_that_does_not_fit_a_header(self):
-        # Sem simulação: o cliente HTTP recusa o cabeçalho antes de abrir a conexão.
+        # No simulation: the HTTP client refuses the header before opening the connection.
         for key in ("sk-SEGREDO-\u2026-fim", "sk-SEGREDO-\u043a\u043b\u044e\u0447"):
             with self.subTest(key=ascii(key)):
                 models, message = LocalProvider().discover_models("http://127.0.0.1:9/v1", key)
@@ -220,7 +220,7 @@ class TestProviderErrorDoesNotValidate(unittest.TestCase):
 
 
 class TestDeclaredAddressBeatsName(unittest.TestCase):
-    """Chave de cliente não pode sair para o endereço público do fornecedor."""
+    """A client key cannot go out to the public address of the provider."""
 
     def probed_urls(self, provider, api_key, base_url):
         seen_views = []
@@ -249,7 +249,7 @@ class TestDeclaredAddressBeatsName(unittest.TestCase):
         self.assertIn("api.anthropic.com", urls[0])
 
     def test_a_base_url_on_the_vendor_host_keeps_the_specific_probe(self):
-        # Mesmo host: continua valendo a sonda especifica do fornecedor.
+        # Same host: the probe specific to the provider still applies.
         urls = self.probed_urls("openrouter", "k", "https://openrouter.ai/api/v1")
         self.assertIn("openrouter.ai", urls[0])
 
@@ -259,12 +259,12 @@ if __name__ == "__main__":
 
 
 class TestVendorAuthSurvives(unittest.TestCase):
-    """Trocar o endereço não pode trocar o jeito de autenticar.
+    """Changing the address cannot change the way to authenticate.
 
-    A Anthropic espera `x-api-key` e o Gemini `x-goog-api-key`. Quando a conexão
-    declara um proxy próprio, só o **endereço** muda; substituir a sonda inteira
-    trocava o cabeçalho por um Bearer genérico, e o proxy recusava uma chave
-    perfeitamente válida.
+    Anthropic expects `x-api-key` and Gemini `x-goog-api-key`. When the connection
+    declares a proxy of its own, only the **address** changes; replacing the whole
+    probe swapped the header for a generic Bearer, and the proxy refused a perfectly
+    valid key.
     """
 
     def probe_headers(self, provider, base_url):

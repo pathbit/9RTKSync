@@ -1,18 +1,19 @@
-"""As portas citadas na documentação têm de ser as que o compose publica.
+"""The ports cited in the documentation have to be the ones compose publishes.
 
-Um exemplo de compose embutido no README que diverge do arquivo real é pior que
-exemplo nenhum: o leitor copia, sobe, e fica com duas verdades — a que está no
-texto e a que está na stack. Foi o que aconteceu quando as portas mudaram e os
-exemplos ficaram para trás.
+A compose example embedded in the README that diverges from the real file is
+worse than no example: the reader copies it, brings it up, and is left with two
+truths — the one in the text and the one in the stack. That is what happened when
+the ports changed and the examples were left behind.
 
-Este teste lê as portas que os composes do repositório realmente publicam e
-exige que todo bloco `- "<endereço>:X:Y"` citado na documentação seja um deles.
+This test reads the ports that the repository's compose files really publish and
+requires every `- "<address>:X:Y"` block cited in the documentation to be one of
+them.
 
-O padrão aceita qualquer endereço de bind, não só `127.0.0.1`: a página de
-acesso remoto publica o gateway no endereço da tailnet, e enquanto o regex
-exigia o loopback um `"100.101.102.103:20128:20128"` passava sem ser conferido
--- que foi exatamente como a porta 20128 do host, reservada à stack do artigo,
-sobreviveu na documentação.
+The pattern accepts any bind address, not just `127.0.0.1`: the remote access
+page publishes the gateway on the tailnet address, and while the regex required
+loopback, a `"100.101.102.103:20128:20128"` passed without being checked
+-- which is exactly how host port 20128, reserved for the article's stack,
+survived in the documentation.
 """
 
 import os

@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Testa POR ONDE o trafego de um gateway sai.
+# Tests WHERE a gateway's traffic leaves from.
 #
-# A pergunta central nao se responde lendo codigo: quando uma conta esta
-# vinculada a um proxy e esse proxy cai, o gateway FALHA -- ou sai direto, pelo
-# IP da maquina, com o token da conta? A diferenca entre as duas respostas e a
-# diferenca entre isolamento e aparencia de isolamento.
+# Reading code cannot answer the central question: when an account is bound to a
+# proxy and that proxy goes down, does the gateway FAIL -- or go out directly,
+# from the machine's IP, with the account's token? The difference between the two
+# answers is the difference between isolation and the appearance of isolation.
 #
-# Como funciona: o destino e um servidor local que devolve o endereco de origem
-# que enxergou. Nao ha palpite -- ele diz se a requisicao chegou pelo proxy A,
-# pelo B ou direto. Nada toca a internet.
+# How it works: the destination is a local server that returns the source address
+# it saw. There is no guesswork -- it says whether the request arrived through
+# proxy A, through B or directly. Nothing touches the internet.
 #
-# Uso:
+# Usage:
 #   docker compose -f docker-compose.egress-test.yml up -d
 #   tools/check_egress.sh
 #
-# Variaveis (todas com padrao):
-#   ECHO_URL    destino visto de dentro da rede de teste  (172.31.0.20:8080)
-#   PROXY_A     proxy A, do host                          (127.0.0.1:18081)
-#   PROXY_B     proxy B, do host                          (127.0.0.1:18082)
-#   IP_HOST     o que o destino ve numa saida direta      (172.31.0.1)
-#   IP_PROXY_A / IP_PROXY_B   enderecos dos proxies       (172.31.0.11/.12)
+# Variables (all with defaults):
+#   ECHO_URL    destination seen from inside the test network  (172.31.0.20:8080)
+#   PROXY_A     proxy A, from the host                         (127.0.0.1:18081)
+#   PROXY_B     proxy B, from the host                         (127.0.0.1:18082)
+#   IP_HOST     what the destination sees on a direct exit     (172.31.0.1)
+#   IP_PROXY_A / IP_PROXY_B   proxy addresses                  (172.31.0.11/.12)
 
 set -uo pipefail
 
@@ -37,7 +37,7 @@ FAILURES=0
 ok()    { TOTAL=$((TOTAL+1)); printf '  ok    %-56s %s\n' "$1" "${2:-}"; }
 fail()  { TOTAL=$((TOTAL+1)); FAILURES=$((FAILURES+1)); printf '  FALHA %-56s %s\n' "$1" "${2:-}"; }
 
-# Devolve o campo seen_from que o destino enxergou, ou vazio se nao respondeu.
+# Returns the seen_from field the destination saw, or empty if it did not answer.
 seen_origin() {  # seen_origin <url-do-proxy-ou-vazio> <path>
   local proxy="$1" path="$2" response
   if [ -n "$proxy" ]; then

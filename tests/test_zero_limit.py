@@ -1,9 +1,9 @@
-"""Limite zero é limite, não ausência de limite.
+"""A zero limit is a limit, not the absence of a limit.
 
-A regra mora em `models.py`, que é o mesmo texto nos três irmãos, e chegou aqui
-sem teste: a suíte inteira passava com ela desfeita. Num gateway que declara
-orçamento ou limite de requisições por chave, zero recusa toda requisição; o
-painel dizia "sem limite declarado" e pintava a chave de saudável.
+The rule lives in `models.py`, which is the same text in the three siblings, and
+it arrived here without a test: the whole suite passed with it undone. In a
+gateway that declares a budget or request limit per key, zero refuses every
+request; the dashboard said "no limit declared" and painted the key as healthy.
 """
 
 import unittest
@@ -47,8 +47,8 @@ class ZeroLimitIsALimit(unittest.TestCase):
                 self.assertEqual(key.health(), HEALTH_NO_EXPIRATION)
 
     def test_a_number_too_large_for_a_float_never_raises_and_is_not_a_limit(self):
-        # float() de um inteiro de 400 dígitos levanta OverflowError: a leitura
-        # de uma chave não cai por isso, e o número não vira teto nem bloqueio.
+        # float() of a 400-digit integer raises OverflowError: reading a key does not
+        # fail because of that, and the number becomes neither a cap nor a block.
         huge = 10 ** 400
         key = VirtualKeyRecord({
             "id": "k", "spend": huge, "max_budget": huge,

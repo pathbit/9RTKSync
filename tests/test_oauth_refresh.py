@@ -1,4 +1,4 @@
-"""A renovação OAuth não segue redirecionamento e não confia no formato da resposta."""
+"""The OAuth refresh does not follow redirects and does not trust the shape of the response."""
 
 import json
 import threading
@@ -13,7 +13,7 @@ from nine_rtksync.providers.oauth import GenericOAuthProvider
 
 
 class Endpoint:
-    """Endpoint de token em loopback: `/token` responde o que o teste mandar, `/outro` um token."""
+    """Token endpoint on loopback: `/token` answers what the test says, `/other` a token."""
 
     def __init__(self, test_case, status=200, body=None):
         requests_seen = self.requests_seen = []
@@ -53,7 +53,7 @@ def connection(provider, **data):
 
 class Refreshes(unittest.TestCase):
     def refresh(self, endpoint):
-        """(renovou, dados) de cada provedor contra o mesmo endpoint, com o padrão de validade dele."""
+        """(refreshed, data) of each provider against the same endpoint, with its default expiry."""
         with unittest.mock.patch.object(GoogleProvider, "OAUTH_TOKEN_URL", endpoint.url):
             yield 3599, GoogleProvider(credential_paths=[]).check_and_refresh(connection("antigravity"))[:2]
         yield 3600, GenericOAuthProvider().check_and_refresh(connection("outro", tokenUrl=endpoint.url))[:2]

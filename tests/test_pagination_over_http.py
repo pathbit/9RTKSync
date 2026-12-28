@@ -1,9 +1,9 @@
-"""A paginação chega ao navegador: `?pag_<grid>=2` mostra a segunda página.
+"""Pagination reaches the browser: `?page_<grid>=2` shows the second page.
 
-`pagination.py` e `render.py` já sabiam paginar, e os testes deles chamam o
-renderizador direto. Faltava o `web.py` entregar a query string a ele: pelo
-HTTP, o link da página 2 recarregava sempre a primeira. Estes testes sobem o
-servidor e pedem a página como o navegador pede.
+`pagination.py` and `render.py` already knew how to paginate, and their tests
+call the renderer directly. What was missing was `web.py` handing it the query
+string: over HTTP, the link to page 2 always reloaded the first one. These tests
+start the server and request the page the way the browser does.
 """
 
 import base64
@@ -19,7 +19,7 @@ from nine_rtksync import pagination
 from nine_rtksync import web as web_server
 from nine_rtksync.config import Settings
 
-# Mais que uma página e menos que duas: a segunda existe e não está cheia.
+# More than one page and less than two: the second exists and is not full.
 TOTAL = pagination.PER_PAGE + 2
 
 

@@ -1,10 +1,10 @@
-"""O `testStatus` gravado no banco do gateway, e o que o 9Router faz com ele.
+"""The `testStatus` written to the gateway database, and what 9Router does with it.
 
-O 9Router conta como ativa `active` ou `success` e como com erro `error`,
-`expired` ou `unavailable`. `error` é o que o teste de conexão dele grava, e
-serve à chave que o provedor recusou. `unavailable` não serve: sem um cooldown
-em curso, o painel dele a mostra como ativa. O resultado da sonda fica em
-`credentialState`, que é campo deste programa.
+9Router counts `active` or `success` as active, and `error`, `expired` or
+`unavailable` as failed. `error` is what its own connection test writes, and it
+fits a key the provider refused. `unavailable` does not: with no cooldown in
+progress, its dashboard shows it as active. The probe result goes in
+`credentialState`, which is a field of this program.
 
 Measured on 9Router 0.6.5: an account in `error`, `expired`, `failed` or
 `invalid` is left out of live model discovery, so its models leave
