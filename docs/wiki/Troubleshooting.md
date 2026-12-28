@@ -1,5 +1,7 @@
 # Troubleshooting
 
+English | [Português (Brasil)](Troubleshooting-pt-BR.md) | [Español](Troubleshooting-es.md)
+
 Concrete symptoms, what they actually mean, and what to do.
 
 ---
@@ -78,7 +80,7 @@ service's `environment` and recreate the container. See [Authentication](Authent
 
 ---
 
-## Changing the password from the panel answers `409 Conflict`
+## Changing the password from the dashboard answers `409 Conflict`
 
 The service is in headless mode: `DASHBOARD_PASSWORD` is set in the environment, which makes the
 environment the source of truth. Change it there and restart, or comment it out to hand control
@@ -140,10 +142,10 @@ or pin your own value with `DASHBOARD_RECOVERY_HASH`.
 
 ## The Registered models card says the gateway issues no active key
 
-**Cause:** the gateway hands its model catalogue only to a key it issued, and its database holds
+**Cause:** the gateway hands its model catalog only to a key it issued, and its database holds
 none that can be sent: no active key, or only a hash or a mask of each one.
 **Fix:** create a key in the gateway; when the gateway stores only the hash, set `ROUTER_API_KEY`
-to a key in clear. Which gateways need it: [Gateway Variants](Gateway-Variants.md#the-model-catalogue-and-router_api_key).
+to a key in clear. Which gateways need it: [Gateway Variants](Gateway-Variants.md#the-model-catalog-and-router_api_key).
 
 ---
 
@@ -153,7 +155,7 @@ The file log is best-effort — the synchronizer never refuses to start because 
 you will see:
 
 ```
-[LOG] Log em arquivo indisponivel em /app/logs: [Errno 13] Permission denied: '/app/logs/9rtksync.log'
+[LOG] Log file unavailable in /app/logs: [Errno 13] Permission denied: '/app/logs/9rtksync.log'
 ```
 
 Fix the volume permissions, or point `LOG_DIR` somewhere writable. Events keep going to stdout
@@ -161,7 +163,7 @@ while `LOG_TO_STDOUT=1`.
 
 ---
 
-## Both synchronizers fight over the same port
+## The synchronizers fight over the same port
 
 They listen on **9090 inside their own container** by design. Only the published host port
 differs: `9091` for 9RTKSync, `9092` for OmniRTKSync, `9093` for LiteLlmRTKSync. If you changed

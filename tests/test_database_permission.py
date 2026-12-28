@@ -26,7 +26,7 @@ from unittest.mock import patch
 from nine_rtksync.cli import print_status_table
 from nine_rtksync.config import Settings
 from nine_rtksync.daemon import SyncEngine
-from nine_rtksync.gateway import banco_sem_permissao, get_db_connection
+from nine_rtksync.gateway import db_permission_error, get_db_connection
 from nine_rtksync.logs import get_logger
 
 CURE = "same uid:gid as the gateway"
@@ -103,17 +103,17 @@ class StoreCase(unittest.TestCase):
 
 class TestTheReasonNamesTheCure(StoreCase):
     def test_a_database_that_does_not_exist_yet_is_not_a_refusal(self):
-        self.assertEqual(banco_sem_permissao(os.path.join(self.db_dir, "not-yet.sqlite")), "")
-        self.assertEqual(banco_sem_permissao(os.path.join(self.base, "no-such-dir", "data.sqlite")), "")
-        self.assertEqual(banco_sem_permissao(""), "")
+        self.assertEqual(db_permission_error(os.path.join(self.db_dir, "not-yet.sqlite")), "")
+        self.assertEqual(db_permission_error(os.path.join(self.base, "no-such-dir", "data.sqlite")), "")
+        self.assertEqual(db_permission_error(""), "")
 
     def test_a_database_this_user_can_use_gives_no_reason(self):
-        self.assertEqual(banco_sem_permissao(self.db_path), "")
+        self.assertEqual(db_permission_error(self.db_path), "")
 
     def test_a_directory_closed_to_this_user_is_a_refusal_that_names_the_cure(self):
         with closed_to_this_user(self.db_dir):
             self.assertFalse(os.path.exists(self.db_path), "this is what made the sidecar wait")
-            reason = banco_sem_permissao(self.db_path)
+            reason = db_permission_error(self.db_path)
 
         owner = REAL_STAT(self.db_dir)
         self.assertIn(self.db_path, reason)
@@ -126,7 +126,7 @@ class TestTheReasonNamesTheCure(StoreCase):
 
     def test_a_file_this_user_may_not_write_is_a_refusal(self):
         with not_writable(self.db_path):
-            reason = banco_sem_permissao(self.db_path)
+            reason = db_permission_error(self.db_path)
 
         self.assertIn(CURE, reason)
         self.assertIn(f"{self.db_path} belongs to", reason)
@@ -134,14 +134,14 @@ class TestTheReasonNamesTheCure(StoreCase):
     def test_what_sqlite_says_when_access_is_refused_is_a_refusal(self):
         for said in (CANNOT_OPEN, READ_ONLY):
             with self.subTest(said=said):
-                reason = banco_sem_permissao(self.db_path, sqlite3.OperationalError(said))
+                reason = db_permission_error(self.db_path, sqlite3.OperationalError(said))
                 self.assertIn(said, reason)
                 self.assertIn(CURE, reason)
 
     def test_a_directory_in_place_of_the_file_is_not_a_refusal_of_access(self):
         # SQLite cannot open a directory either, and the uid is not the cure.
-        self.assertEqual(banco_sem_permissao(self.db_dir), "")
-        self.assertEqual(banco_sem_permissao(self.db_dir, sqlite3.OperationalError(CANNOT_OPEN)), "")
+        self.assertEqual(db_permission_error(self.db_dir), "")
+        self.assertEqual(db_permission_error(self.db_dir, sqlite3.OperationalError(CANNOT_OPEN)), "")
         with self.assertRaises(sqlite3.OperationalError):
             get_db_connection(self.db_dir)
 
@@ -157,7 +157,7 @@ class TestTheReasonNamesTheCure(StoreCase):
             ValueError(CANNOT_OPEN),
         ):
             with self.subTest(error=error):
-                self.assertEqual(banco_sem_permissao(self.db_path, error), "")
+                self.assertEqual(db_permission_error(self.db_path, error), "")
 
 
 class TestOpeningTheDatabase(StoreCase):

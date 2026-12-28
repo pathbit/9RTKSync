@@ -5,6 +5,7 @@ import unittest
 
 from nine_rtksync.models import ConnectionRecord, group_connections, RegisteredModelRecord
 from nine_rtksync.render import render_connection_details
+from nine_rtksync.i18n import translate
 
 
 def key_row(**data):
@@ -86,8 +87,8 @@ class ProbeIsNotRenewal(unittest.TestCase):
         self.assertIsNone(row.last_refresh_at)
         # The time is when the result was last recorded (a local instance is
         # written only when its result changes), and the words say that.
-        for lang, words in (("en", "Result recorded"), ("pt", "Resultado registrado"),
-                            ("es", "Resultado registrado")):
+        for lang in ("en", "pt", "es"):
+            words = translate("table.checked", lang)
             self.assertIn(words + " ·", render_connection_details(row, 900, 0, lang), lang)
 
 

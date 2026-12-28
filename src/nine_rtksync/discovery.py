@@ -52,17 +52,17 @@ class HostDiscoveryEngine:
     def __init__(self, host_home: Optional[str] = None, extra_paths: Optional[List[str]] = None):
         self.host_home = self._resolve_host_home(host_home)
         self.extra_paths = extra_paths or []
-        # Pasta que não existe, ou que este usuário não atravessa: nada do host é
-        # lido, nem pelos caminhos fixos do container.
-        self.sem_host = not (os.path.isdir(self.host_home) and os.access(self.host_home, os.X_OK))
+        # A folder that does not exist, or that this user cannot traverse: nothing from
+        # the host is read, not even through the fixed paths of the container.
+        self.no_host = not (os.path.isdir(self.host_home) and os.access(self.host_home, os.X_OK))
 
     @staticmethod
     def _resolve_host_home(override: Optional[str] = None) -> str:
-        # Um HOST_HOME informado vale como está, exista ou não. Trocar em silêncio
-        # por outra pasta lia a do próprio processo no lugar da indicada.
-        informado = override or os.environ.get("HOST_HOME")
-        if informado:
-            return informado
+        # A given HOST_HOME is used as is, whether it exists or not. Silently swapping
+        # it for another folder read the process's own one instead of the one indicated.
+        provided = override or os.environ.get("HOST_HOME")
+        if provided:
+            return provided
         if os.path.exists("/root/host") and os.path.isdir("/root/host"):
             return "/root/host"
         if os.path.exists("/host") and os.path.isdir("/host"):
@@ -70,7 +70,7 @@ class HostDiscoveryEngine:
         return os.path.expanduser("~")
 
     def _read_json(self, path: str) -> Optional[Dict[str, Any]]:
-        if self.sem_host or not os.path.exists(path) or not os.path.isfile(path):
+        if self.no_host or not os.path.exists(path) or not os.path.isfile(path):
             return None
         try:
             with open(path, "r", encoding="utf-8") as f:

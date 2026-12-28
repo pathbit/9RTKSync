@@ -6,6 +6,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from unittest.mock import patch
 
 from nine_rtksync.cli import print_status_table
@@ -17,7 +18,7 @@ class StatusMarkers(unittest.TestCase):
         handle, db = tempfile.mkstemp(suffix=".sqlite")
         os.close(handle)
         self.addCleanup(os.unlink, db)
-        with sqlite3.connect(db) as conn:
+        with closing(sqlite3.connect(db)) as conn, conn:
             conn.execute("CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, "
                          "data TEXT, createdAt TEXT, updatedAt TEXT)")
             conn.execute("CREATE TABLE combos (id TEXT PRIMARY KEY, name TEXT UNIQUE, kind TEXT, models TEXT, "

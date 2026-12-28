@@ -1,5 +1,7 @@
 # Authentication
 
+English | [Português (Brasil)](Authentication-pt-BR.md) | [Español](Authentication-es.md)
+
 Browsers sign in at `/login` and receive a session cookie valid for 8 hours, or until sign-out,
 which ends it on the server; a client that does not ask for HTML (curl, monitoring) uses HTTP Basic Auth with the same credentials. Three
 credential sources are evaluated in a fixed order, implemented in [`src/nine_rtksync/auth.py`](https://github.com/pathbit/9RTKSync/blob/main/src/nine_rtksync/auth.py)
@@ -15,8 +17,8 @@ A sign-in attempt is accepted when **any** of these holds:
    credentials are the only normal way in.
 2. **Environment credentials match.** With `DASHBOARD_PASSWORD` set, the environment replaces
    the stored credentials (see [Headless mode](#headless-mode)). With neither, only the recovery
-   credential opens the panel.
-3. **The user is `admin` and the password equals the recovery hash.** It is the break-glass path,
+   credential opens the dashboard.
+3. **The user is `admin` and the password equals the recovery credential.** It is the break-glass path,
    whatever is stored.
 
 With **Local login** off ([Single Sign-On](Single-Sign-On.md)) only the third is checked, and only
@@ -40,7 +42,7 @@ password does not leak information through response timing.
 ## First sign-in
 
 **There is no factory password.** A static default is a public credential: it ships in the
-README, gets copied into every deployment, and is the first thing anyone tries. So the panel
+README, gets copied into every deployment, and is the first thing anyone tries. So the dashboard
 has none.
 
 On first boot, once the gateway has created its database folder, a random recovery credential is
@@ -72,7 +74,7 @@ Setting `DASHBOARD_PASSWORD` in the environment makes the environment the **sour
 (`DASHBOARD_USER` alone does not):
 
 - The credentials saved from the screen are ignored.
-- Changing the password from the panel answers `409 Conflict`, with a message saying where the
+- Changing the password from the dashboard answers `409 Conflict`, with a message saying where the
   credentials come from.
 
 Without this, a single password change through the screen would leave both variables permanently
@@ -84,7 +86,7 @@ To hand control back to the dashboard, remove both variables and restart.
 
 ## Break-glass recovery
 
-If the screen password is lost, sign in with user **`admin`** and the **recovery hash** as the
+If the screen password is lost, sign in with user **`admin`** and the **recovery credential** as the
 password.
 
 **Where the hash comes from**
@@ -92,7 +94,7 @@ password.
 1. `DASHBOARD_RECOVERY_HASH`, if set. Pin your own value here for reproducible deployments; the
    example compose passes it from `.env`.
 2. Otherwise a random value generated on first boot, written to `.dashboard_recovery` next to the
-   other panel state files, with mode `0600`. The value is never logged; the startup log says
+   other dashboard state files, with mode `0600`. The value is never logged; the startup log says
    once, at `WARNING`, where to read it:
 
 ```
@@ -109,7 +111,7 @@ docker exec 9rtk-sync cat /app/data/db/.dashboard_recovery
 
 - The recovery path only accepts the user `admin`. The hash alone, with any other user, is
   rejected.
-- An empty recovery hash never grants access — a blank password cannot become a master key.
+- An empty recovery credential never grants access — a blank password cannot become a master key.
 - If the directory is not writable the hash is generated in memory and lives only for that
   process run; the service still starts.
 
@@ -117,13 +119,13 @@ docker exec 9rtk-sync cat /app/data/db/.dashboard_recovery
 
 ## Hardening
 
-The panel and the SQLite database it reads must never be reachable from the internet.
+The dashboard and the SQLite database it reads must never be reachable from the internet.
 
 - Publish the port on loopback only: `"127.0.0.1:9091:9090"`. The shipped compose example already
   does this.
 - The page itself is served with `Cache-Control: no-store`, `X-Frame-Options: DENY`,
   `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
-- `/api/status` no longer sends `Access-Control-Allow-Origin: *`, so another site cannot read it
+- `/api/status` sends no `Access-Control-Allow-Origin` header, so another site cannot read it
   from a browser.
 - The rendered page never contains access tokens, refresh tokens or API keys — only provider,
   name, type, health and remaining validity.

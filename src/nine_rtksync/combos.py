@@ -89,6 +89,26 @@ def filter_combos_to_available(
     return kept, emptied
 
 
+# Names added after gateway databases were already in use. A user may have a
+# combo of their own spelled like one of them, so these are only written to, or
+# removed from, a row this project created: the one whose id equals its name.
+OWN_ROW_ONLY = ("arsenal-supreme", "arsenal-fast")
+
+
+def held_by_others(db_path: str, names: Tuple[str, ...]) -> Set[str]:
+    """Which of these names a combo that is not ours already uses."""
+    conn = get_db_connection(db_path)
+    try:
+        return {
+            name for name in names
+            for combo_id, combo_name in conn.execute(
+                "SELECT id, name FROM combos WHERE name = ? OR id = ?", (name, name))
+            if (combo_id, combo_name) != (name, name)
+        }
+    finally:
+        conn.close()
+
+
 def remove_combos(db_path: str, combo_ids: List[str]) -> int:
     """Remove guardian-managed combos by id; user-created combos are never touched here."""
     if not combo_ids:
@@ -115,6 +135,9 @@ def sync_combos(db_path: str, module: str = "all") -> int:
     combos = get_default_combos(module, local_model=offline_model(get_all_connections(db_path)))
     available = available_combo_prefixes(db_path)
     kept, emptied = filter_combos_to_available(combos, available)
+    taken = held_by_others(db_path, OWN_ROW_ONLY)
+    kept = [combo for combo in kept if combo[0] not in taken]
+    emptied = [combo_id for combo_id in emptied if combo_id not in taken]
     removed = remove_combos(db_path, emptied)
     return upsert_combos(db_path, kept) + removed
 
@@ -157,32 +180,28 @@ def get_default_combos(module: str = "all", local_model: str = "") -> List[Tuple
     ]
 
     if module in ("all", "0003"):
+        fast_models = json.dumps([
+            "groq/openai/gpt-oss-120b",
+            "mistral/codestral-latest",
+            "ag/gemini-3.7-flash-high",
+            "ag/gemini-3.6-flash-high",
+        ])
+        supreme_models = json.dumps([
+            "ag/gemini-3.8-flash-high",
+            "ag/gemini-3.7-flash-high",
+            "ag/gemini-3.6-flash-high",
+            "openrouter/cohere/north-mini-code:free",
+            "groq/openai/gpt-oss-120b",
+            "mistral/codestral-latest",
+            *offline,
+        ])
         combos.extend([
-            (
-                "arsenal-supremo",
-                "arsenal-supremo",
-                "llm",
-                json.dumps([
-                    "ag/gemini-3.8-flash-high",
-                    "ag/gemini-3.7-flash-high",
-                    "ag/gemini-3.6-flash-high",
-                    "openrouter/cohere/north-mini-code:free",
-                    "groq/openai/gpt-oss-120b",
-                    "mistral/codestral-latest",
-                    *offline,
-                ]),
-            ),
-            (
-                "arsenal-rapido",
-                "arsenal-rapido",
-                "llm",
-                json.dumps([
-                    "groq/openai/gpt-oss-120b",
-                    "mistral/codestral-latest",
-                    "ag/gemini-3.7-flash-high",
-                    "ag/gemini-3.6-flash-high",
-                ]),
-            ),
+            ("arsenal-supreme", "arsenal-supreme", "llm", supreme_models),
+            # legacy-name: kept for clients that still ask for it
+            ("arsenal-supremo", "arsenal-supremo", "llm", supreme_models),
+            ("arsenal-fast", "arsenal-fast", "llm", fast_models),
+            # legacy-name: kept for clients that still ask for it
+            ("arsenal-rapido", "arsenal-rapido", "llm", fast_models),
             (
                 "arsenal-offline",
                 "arsenal-offline",

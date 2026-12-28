@@ -130,14 +130,14 @@ class TestDiscoveryEngine(unittest.TestCase):
         )
         self.assertTrue(lp.can_handle(conn_ollama))
 
-        # O primeiro elemento conta renovacao de credencial; uma sondagem local
-        # nunca renova nada, entao e sempre False. O que prova que funcionou e o
-        # dicionario devolvido para gravacao.
+        # The first element counts a credential renewal; a local probe never renews
+        # anything, so it is always False. What proves it worked is the dictionary
+        # returned to be written.
         with unittest.mock.patch.object(
             LocalProvider, "discover_models", return_value=(["llama3.2:3b", "qwen2.5:7b"], "")
         ):
             renewed, data, msgs = lp.check_and_refresh(conn_ollama)
-        self.assertFalse(renewed, "sondagem local nao pode contar como renovacao no ciclo")
+        self.assertFalse(renewed, "a local probe must not count as a renewal in the cycle")
         self.assertIsNotNone(data)
         self.assertEqual(data["testStatus"], "active")
         self.assertEqual(data["discoveredModels"], ["llama3.2:3b", "qwen2.5:7b"])

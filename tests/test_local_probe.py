@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 import urllib.error
+from contextlib import closing
 from unittest.mock import patch
 
 from nine_rtksync.config import Settings
@@ -22,7 +23,7 @@ class SwitchedOffAccount(unittest.TestCase):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)
         db = os.path.join(folder, "data.sqlite")
-        with sqlite3.connect(db) as conn:
+        with closing(sqlite3.connect(db)) as conn, conn:
             conn.execute("CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, "
                          "data TEXT, isActive INTEGER, createdAt TEXT, updatedAt TEXT)")
             conn.execute("CREATE TABLE combos (id TEXT PRIMARY KEY, name TEXT UNIQUE, kind TEXT, models TEXT, "
@@ -72,20 +73,20 @@ class InstancesByName(unittest.TestCase):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)
         self.db = os.path.join(folder, "data.sqlite")
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute("CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, "
                          "data TEXT, isActive INTEGER, createdAt TEXT, updatedAt TEXT)")
         self.engine = SyncEngine(Settings(db_path=self.db, host_home=folder, validate_credentials=False,
                                           enable_web=False, combos_sync_enabled=False))
 
     def cycle(self, address):
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute("INSERT INTO providerConnections VALUES ('c1', 'ollama-local', 'llama', ?, 1, '', '')",
                          (json.dumps({"baseUrl": address}),))
         with patch.object(LocalProvider, "discover_models", return_value=(["llama3"], "")) as probe, \
                 patch("nine_rtksync.daemon.log_msg") as log:
             summary = self.engine.sync_all()
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             stored = json.loads(conn.execute("SELECT data FROM providerConnections").fetchone()[0])
         return probe, [call.args[1] for call in log.call_args_list], summary, stored
 

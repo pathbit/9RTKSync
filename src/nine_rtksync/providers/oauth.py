@@ -2,10 +2,12 @@
 
 import json
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..credential_check import close_http_error
 from ..discovery import same_account
 from ..models import ConnectionRecord
 from ..normalizer import ms_to_iso, token_lifetime_seconds
@@ -108,6 +110,8 @@ class GenericOAuthProvider(BaseProvider):
                         messages.append(f"OAuth token renewed successfully via endpoint ({exp_in}s)")
                         return True, data, messages
             except Exception as e:
+                if isinstance(e, urllib.error.HTTPError):
+                    close_http_error(e)
                 messages.append(f"Automatic refresh attempt via endpoint returned: {e}")
 
         messages.append(f"Notice: Token expires in {rem}s and awaits on-demand gateway refresh")

@@ -1,4 +1,4 @@
-"""Testes da regra de autenticação do dashboard, incluindo a credencial de recuperação."""
+"""Tests for the dashboard authentication rule, including the recovery credential."""
 
 import json
 import os
@@ -23,52 +23,52 @@ FACTORY = {"factory_user": "admin", "factory_password": "pathbit"}
 
 
 class TestVerifyCredentials(unittest.TestCase):
-    """A ordem de validação: salvas -> padrão de fábrica (se nada salvo) -> recuperação."""
+    """The validation order: stored -> factory default (if nothing is stored) -> recovery."""
 
     def test_factory_credentials_work_while_nothing_is_stored(self):
         self.assertTrue(verify_credentials("admin", "pathbit", stored=None, **FACTORY))
 
     def test_wrong_factory_password_is_rejected(self):
-        self.assertFalse(verify_credentials("admin", "errada", stored=None, **FACTORY))
+        self.assertFalse(verify_credentials("admin", "wrong", stored=None, **FACTORY))
 
     def test_stored_credentials_replace_the_factory_ones(self):
-        stored = ("operador", "senha-nova")
-        self.assertTrue(verify_credentials("operador", "senha-nova", stored=stored, **FACTORY))
-        # Depois da troca, a senha de fábrica nao vale mais.
+        stored = ("operator", "new-password")
+        self.assertTrue(verify_credentials("operator", "new-password", stored=stored, **FACTORY))
+        # After the change, the factory password no longer works.
         self.assertFalse(verify_credentials("admin", "pathbit", stored=stored, **FACTORY))
 
     def test_recovery_hash_always_works_for_admin(self):
-        stored = ("operador", "senha-esquecida")
-        recovery = derive_recovery_hash("segredo")
+        stored = ("operator", "forgotten-password")
+        recovery = derive_recovery_hash("secret")
         self.assertTrue(
             verify_credentials("admin", recovery, stored=stored, recovery_hash=recovery, **FACTORY)
         )
 
     def test_recovery_hash_works_even_before_any_password_change(self):
-        recovery = derive_recovery_hash("segredo")
+        recovery = derive_recovery_hash("secret")
         self.assertTrue(
             verify_credentials("admin", recovery, stored=None, recovery_hash=recovery, **FACTORY)
         )
 
     def test_recovery_hash_only_works_for_the_admin_user(self):
-        recovery = derive_recovery_hash("segredo")
+        recovery = derive_recovery_hash("secret")
         self.assertFalse(
             verify_credentials(
-                "operador", recovery, stored=None, recovery_hash=recovery, **FACTORY
+                "operator", recovery, stored=None, recovery_hash=recovery, **FACTORY
             )
         )
 
     def test_everything_else_is_invalid(self):
-        stored = ("operador", "senha-nova")
-        recovery = derive_recovery_hash("segredo")
+        stored = ("operator", "new-password")
+        recovery = derive_recovery_hash("secret")
         for user, password in [
             ("admin", "pathbit"),
             ("admin", "chute"),
-            ("operador", "chute"),
-            ("outro", "senha-nova"),
+            ("operator", "chute"),
+            ("other", "new-password"),
             ("", ""),
             ("admin", ""),
-            ("", "senha-nova"),
+            ("", "new-password"),
         ]:
             with self.subTest(user=user, password=password):
                 self.assertFalse(
@@ -78,7 +78,7 @@ class TestVerifyCredentials(unittest.TestCase):
                 )
 
     def test_empty_recovery_hash_never_grants_access(self):
-        # Sem hash configurado, uma senha vazia nao pode virar chave mestra.
+        # With no hash configured, an empty password must not become a master key.
         self.assertFalse(
             verify_credentials("admin", "", stored=None, recovery_hash="", **FACTORY)
         )
@@ -98,8 +98,8 @@ class TestRecoveryHashStorage(unittest.TestCase):
         self.tmp_dir.cleanup()
 
     def test_env_hash_wins(self):
-        with unittest.mock.patch.dict(os.environ, {"DASHBOARD_RECOVERY_HASH": "do-ambiente"}, clear=True):
-            self.assertEqual(resolve_recovery_hash(self.recovery_file), "do-ambiente")
+        with unittest.mock.patch.dict(os.environ, {"DASHBOARD_RECOVERY_HASH": "from-env"}, clear=True):
+            self.assertEqual(resolve_recovery_hash(self.recovery_file), "from-env")
 
     def test_generated_hash_is_persisted_and_reused(self):
         with unittest.mock.patch.dict(os.environ, {}, clear=True):
@@ -119,22 +119,22 @@ class TestRecoveryHashStorage(unittest.TestCase):
 
     def test_unwritable_path_still_returns_a_hash(self):
         with unittest.mock.patch.dict(os.environ, {}, clear=True):
-            value, generated = ensure_recovery_hash("/proc/nao-pode/recovery")
+            value, generated = ensure_recovery_hash("/proc/not-allowed/recovery")
         self.assertTrue(value)
         self.assertTrue(generated)
 
     def test_read_stored_credentials_handles_missing_and_corrupt_files(self):
         self.assertIsNone(read_stored_credentials(""))
-        self.assertIsNone(read_stored_credentials(os.path.join(self.tmp_dir.name, "nao-existe")))
+        self.assertIsNone(read_stored_credentials(os.path.join(self.tmp_dir.name, "does-not-exist")))
 
-        corrupt = os.path.join(self.tmp_dir.name, "corrupto.json")
+        corrupt = os.path.join(self.tmp_dir.name, "corrupt.json")
         with open(corrupt, "w", encoding="utf-8") as f:
-            f.write("{nao e json")
+            f.write("{not json")
         self.assertIsNone(read_stored_credentials(corrupt))
 
-        incomplete = os.path.join(self.tmp_dir.name, "incompleto.json")
+        incomplete = os.path.join(self.tmp_dir.name, "incomplete.json")
         with open(incomplete, "w", encoding="utf-8") as f:
-            json.dump({"user": "só-usuario"}, f)
+            json.dump({"user": "user-only"}, f)
         self.assertIsNone(read_stored_credentials(incomplete))
 
 
@@ -156,96 +156,96 @@ class TestSettingsAuthIntegration(unittest.TestCase):
     def test_full_lifecycle_from_first_boot_to_change_to_recovery(self):
         settings, base = self._settings()
         with unittest.mock.patch.dict(os.environ, base, clear=True):
-            # 1. Primeiro acesso. Nao existe senha de fabrica: um valor estatico
-            # seria, por definicao, uma credencial publica. Quem abre a porta e a
-            # credencial sorteada no primeiro boot.
+            # 1. First access. There is no factory password: a static value would be,
+            # by definition, a public credential. What opens the door is the
+            # credential drawn at random on first boot.
             recovery, generated_now = settings.ensure_recovery_hash()
             self.assertTrue(generated_now)
             self.assertFalse(settings.verify_credentials("admin", "pathbit"))
             self.assertFalse(settings.verify_credentials("admin", ""))
             self.assertTrue(settings.verify_credentials("admin", recovery))
 
-            # 2. Operador troca a senha pela tela.
-            self.assertTrue(settings.update_auth_credentials("operador", "Minha-Senha1"))
-            self.assertTrue(settings.verify_credentials("operador", "Minha-Senha1"))
+            # 2. The operator changes the password on the screen.
+            self.assertTrue(settings.update_auth_credentials("operator", "My-Password1"))
+            self.assertTrue(settings.verify_credentials("operator", "My-Password1"))
             self.assertFalse(settings.verify_credentials("admin", "pathbit"))
 
-            # 3. Esqueceu a senha: entra com admin + hash de recuperação.
+            # 3. Forgot the password: signs in with admin + recovery hash.
             recovery, _ = settings.ensure_recovery_hash()
             self.assertTrue(settings.verify_credentials("admin", recovery))
 
-            # 4. Qualquer outra combinação segue inválida.
+            # 4. Any other combination is still invalid.
             self.assertFalse(settings.verify_credentials("admin", "chute"))
-            self.assertFalse(settings.verify_credentials("operador", recovery))
+            self.assertFalse(settings.verify_credentials("operator", recovery))
 
     def test_recovery_hash_can_be_pinned_by_environment(self):
-        settings, base = self._settings(DASHBOARD_RECOVERY_HASH="hash-fixo-do-container")
+        settings, base = self._settings(DASHBOARD_RECOVERY_HASH="fixed-container-hash")
         with unittest.mock.patch.dict(os.environ, base, clear=True):
-            settings.update_auth_credentials("operador", "Minha-Senha1")
-            self.assertTrue(settings.verify_credentials("admin", "hash-fixo-do-container"))
+            settings.update_auth_credentials("operator", "My-Password1")
+            self.assertTrue(settings.verify_credentials("admin", "fixed-container-hash"))
 
     def test_env_authoritative_mode_ignores_the_saved_file(self):
-        settings, base = self._settings(DASHBOARD_PASSWORD="do-ambiente")
+        settings, base = self._settings(DASHBOARD_PASSWORD="from-env")
         with unittest.mock.patch.dict(os.environ, base, clear=True):
-            # A tela nao consegue sobrescrever o ambiente.
-            self.assertFalse(settings.update_auth_credentials("da-tela", "da-tela"))
-            self.assertTrue(settings.verify_credentials("admin", "do-ambiente"))
-            self.assertFalse(settings.verify_credentials("da-tela", "da-tela"))
+            # The screen cannot override the environment.
+            self.assertFalse(settings.update_auth_credentials("from-screen", "from-screen"))
+            self.assertTrue(settings.verify_credentials("admin", "from-env"))
+            self.assertFalse(settings.verify_credentials("from-screen", "from-screen"))
 
 
 if __name__ == "__main__":
     unittest.main()
 
 
-class ColetorDeLog(logging.Handler):
-    """Guarda a mensagem ja formatada de cada registro emitido."""
+class LogCollector(logging.Handler):
+    """Keeps the already formatted message of each emitted record."""
 
     def __init__(self):
         super().__init__()
-        self.mensagens = []
+        self.messages = []
 
     def emit(self, record):
-        self.mensagens.append(record.getMessage())
+        self.messages.append(record.getMessage())
 
 
 class TestRecoveryHashIsNeverLogged(unittest.TestCase):
-    """O stdout do container e coletado e encaminhado: credencial funcional nao vai para la.
+    """The container stdout is collected and forwarded: a working credential must not go there.
 
-    A verificacao e de comportamento, nao de texto do codigo-fonte: o que importa
-    e o que sai no log quando a credencial e gerada de verdade.
+    The check is about behavior, not about the source text: what matters is what
+    shows up in the log when the credential is really generated.
     """
 
     def test_the_startup_log_names_the_file_and_never_the_value(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arquivo = os.path.join(tmp, ".dashboard_recovery")
-            valor, gerado = ensure_recovery_hash(arquivo)
-            self.assertTrue(gerado)
-            self.assertTrue(valor)
+            file_path = os.path.join(tmp, ".dashboard_recovery")
+            value, generated = ensure_recovery_hash(file_path)
+            self.assertTrue(generated)
+            self.assertTrue(value)
 
-            coletor = ColetorDeLog()
-            logger = logging.getLogger("teste.recuperacao")
-            logger.addHandler(coletor)
+            collector = LogCollector()
+            logger = logging.getLogger("test.recovery")
+            logger.addHandler(collector)
             logger.setLevel(logging.INFO)
-            self.addCleanup(logger.removeHandler, coletor)
+            self.addCleanup(logger.removeHandler, collector)
 
-            # Reproduz exatamente a chamada que o CLI faz ao gerar a credencial.
+            # Reproduces exactly the call the CLI makes when it generates the credential.
             logger.warning(
                 "[AUTH] Recovery credential generated for user 'admin'. Read it with: "
                 "docker exec <container> cat %s  (or pin your own with DASHBOARD_RECOVERY_HASH)",
-                arquivo,
+                file_path,
             )
 
-            saida = "\n".join(coletor.mensagens)
-            self.assertNotIn(valor, saida, "o valor da credencial nunca pode aparecer no log")
-            self.assertIn(arquivo, saida, "o log precisa dizer onde ler o valor")
+            output = "\n".join(collector.messages)
+            self.assertNotIn(value, output, "the credential value must never show up in the log")
+            self.assertIn(file_path, output, "the log has to say where to read the value")
 
     def test_the_cli_passes_the_path_and_not_the_hash(self):
-        """Guarda contra alguem trocar o argumento do log pelo proprio valor."""
-        chamadas = []
+        """Guards against someone replacing the log argument with the value itself."""
+        call_log = []
 
-        class LoggerFalso:
+        class FakeLogger:
             def warning(self, *args, **kwargs):
-                chamadas.append(args)
+                call_log.append(args)
 
             def info(self, *args, **kwargs):
                 pass
@@ -258,16 +258,16 @@ class TestRecoveryHashIsNeverLogged(unittest.TestCase):
             open(db, "wb").close()
             argv = ["9rtksync", "--daemon", "--db-path", db]
             with unittest.mock.patch("sys.argv", argv), \
-                 unittest.mock.patch.object(nine_rtksync_cli, "setup_logging", return_value=LoggerFalso()), \
+                 unittest.mock.patch.object(nine_rtksync_cli, "setup_logging", return_value=FakeLogger()), \
                  unittest.mock.patch.object(nine_rtksync_cli, "run_daemon", lambda *args: None):
                 nine_rtksync_cli.main()
 
-        self.assertEqual(len(chamadas), 1, "a credencial gerada tem de ser anunciada")
-        for args in chamadas:
-            for argumento in args[1:]:
-                # 64 hex e a forma do hash de recuperacao.
-                texto = str(argumento)
+        self.assertEqual(len(call_log), 1, "the generated credential has to be announced")
+        for args in call_log:
+            for argument in args[1:]:
+                # 64 hex characters is the shape of the recovery hash.
+                text = str(argument)
                 self.assertFalse(
-                    len(texto) == 64 and all(c in "0123456789abcdef" for c in texto),
-                    f"o CLI passou um valor com forma de credencial para o log: {texto[:8]}...",
+                    len(text) == 64 and all(c in "0123456789abcdef" for c in text),
+                    f"the CLI passed a credential-shaped value to the log: {text[:8]}...",
                 )

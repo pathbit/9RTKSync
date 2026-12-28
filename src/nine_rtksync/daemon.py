@@ -10,17 +10,18 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .combos import sync_combos
 from .config import Settings
+from . import legacy
 from .cron import CronScheduler
-from .identidade import NOME_DO_PRODUTO
+from .identity import PRODUCT_NAME
 from .gateway import (
     CREDENTIAL_FIELDS,
-    banco_em_json,
-    banco_sem_permissao,
-    banco_utilizavel,
-    credencial_protegida,
+    find_json_state,
+    db_permission_error,
+    db_is_usable,
+    credential_is_protected,
     empty_envelope,
     get_all_connections,
-    linha_no_cofre,
+    row_in_vault,
     update_connection_data,
 )
 from .discovery import HostDiscoveryEngine
@@ -34,8 +35,8 @@ from .web import start_web_server
 # Prefixes that describe a failure. Emitting everything at INFO meant that
 # LOG_LEVEL=WARNING hid exactly the events the persistent log exists for:
 # raising the level to cut noise silently dropped every failure.
-ERROR_PREFIXES = {"FAILURE", "ERROR", "FALHA", "ERRO"}
-WARNING_PREFIXES = {"WARNING", "WARN", "AVISO"}
+ERROR_PREFIXES = {"FAILURE", "ERROR", *legacy.ERROR_TAGS}
+WARNING_PREFIXES = {"WARNING", "WARN", *legacy.WARNING_TAGS}
 
 # A changed row is left alone unless the OAuth credentials can be merged safely.
 ROW_LEFT_FOR_NEXT_CYCLE = "Row changed by the gateway during the cycle; nothing written, left for the next cycle"
@@ -88,17 +89,16 @@ class SyncEngine:
 
     def __init__(self, settings: Settings):
         self.settings = settings
-        # O botao da tela e o cron chamam esta mesma instancia, e o servidor web
-        # atende cada requisicao em uma thread. Duas passagens simultaneas leem e
-        # regravam o mesmo JSON de conexao de forma independente: duas renovacoes
-        # OAuth concorrentes podem sobrescrever um token recem-rotacionado. Uma
-        # execucao por vez.
+        # The button on the screen and cron call this same instance, and the web server
+        # serves each request on a thread. Two simultaneous passes read and rewrite the
+        # same connection JSON independently: two concurrent OAuth refreshes can
+        # overwrite a freshly rotated token. One run at a time.
         self._sync_lock = threading.Lock()
         self.discovery = HostDiscoveryEngine(
             host_home=settings.host_home,
             extra_paths=settings.credential_paths,
         )
-        if self.discovery.sem_host:
+        if self.discovery.no_host:
             log_msg("WARNING", f"HOST_HOME points to {self.discovery.host_home}, which does not exist "
                                "or cannot be entered: no host credential will be discovered")
         self.providers: List[BaseProvider] = [
@@ -129,7 +129,7 @@ class SyncEngine:
         write raised, SQLite is the one that said so. None when access was not
         the problem.
         """
-        reason = banco_sem_permissao(self.settings.db_path, error)
+        reason = db_permission_error(self.settings.db_path, error)
         if not reason:
             return None
         log_msg("ERROR", reason)
@@ -163,17 +163,17 @@ class SyncEngine:
         if not os.path.exists(self.settings.db_path):
             # A gateway that keeps its state in a JSON file never creates the
             # database: the wait below would never end.
-            em_json = banco_em_json(self.settings.db_path)
-            if em_json:
-                log_msg("ERROR", em_json)
-                return {"success": False, "error": em_json}
+            json_state = find_json_state(self.settings.db_path)
+            if json_state:
+                log_msg("ERROR", json_state)
+                return {"success": False, "error": json_state}
 
-            # O gateway cria o banco ao ser usado pela primeira vez. Ate la,
-            # o arquivo nao existir e o estado NORMAL de uma stack recem
-            # subida -- nao uma falha. Relatar como erro pintava o painel de
-            # vermelho no primeiro minuto de uso e ensinava o operador a
-            # ignorar o indicador, que e o oposto do que ele serve.
-            log_msg("INFO", f"Aguardando o gateway criar o banco em: {self.settings.db_path}")
+            # The gateway creates the database when it is first used. Until then, the file
+            # not existing is the NORMAL state of a freshly started stack -- not a failure.
+            # Reporting it as an error painted the dashboard red in the first minute of use
+            # and taught the operator to ignore the indicator, which is the opposite of what
+            # it is for.
+            log_msg("INFO", f"Waiting for the gateway to create the database at: {self.settings.db_path}")
             return {"success": True, "waiting_for_gateway": True,
                     "total_connections": 0, "refreshed": 0, "normalized": 0,
                     "combos_synced": 0, "details": [],
@@ -182,7 +182,7 @@ class SyncEngine:
         # A file that is there but is not a database of this gateway (another
         # project's store, a corrupt file, no connections table) is refused
         # before anything is read from it or written to it.
-        usable, reason = banco_utilizavel(self.settings.db_path)
+        usable, reason = db_is_usable(self.settings.db_path)
         if not usable:
             log_msg("ERROR", reason)
             return {"success": False, "error": reason}
@@ -279,11 +279,11 @@ class SyncEngine:
                 # any other row.
                 protected = [
                     conn.data.get(name) for name in CREDENTIAL_FIELDS
-                    if credencial_protegida(conn.data.get(name))
+                    if credential_is_protected(conn.data.get(name))
                 ]
                 # A local instance with no key has nothing to protect: it is still probed.
                 keyless_local = conn.is_local and all(empty_envelope(value) for value in protected)
-                if linha_no_cofre(self.settings.db_path, conn.id) or (protected and not keyless_local):
+                if row_in_vault(self.settings.db_path, conn.id) or (protected and not keyless_local):
                     encrypted += 1
                     conn_detail["actions"].append(ENCRYPTED_BY_GATEWAY)
                     summary["details"].append(conn_detail)
@@ -301,20 +301,16 @@ class SyncEngine:
                             log_msg("STATUS", f"[{conn.provider} · {conn.name}] {note}")
                             conn_detail["actions"].append(note)
 
-                        # Gravar e contar sao decisoes separadas. Sondagem de
-                        # chave e de instancia local muda a linha (horario da
-                        # verificacao, catalogo, estado) sem renovar nada: se o
-                        # mesmo booleano decidisse os dois, ou o painel relia
-                        # linha velha, ou o ciclo anunciava renovacao que nao
-                        # houve.
+                        # Writing and counting are separate decisions. Probing a key or a local
+                        # instance changes the row (check time, catalog, state) without refreshing
+                        # anything: if the same boolean decided both, either the dashboard re-read a
+                        # stale row, or the cycle announced a refresh that never happened.
                         saved = True
                         if refreshed_data:
                             if renewed:
-                                # Carimbar aqui, e nao dentro de cada provider,
-                                # faz qualquer handler futuro ja nascer certo. O
-                                # painel lia `lastRefreshAt` e nenhum provider o
-                                # escrevia, entao "ultima renovacao" mostrava na
-                                # verdade o horario da ultima verificacao.
+                                # Stamping here, and not inside each provider, makes any future handler start
+                                # out right. The dashboard read `lastRefreshAt` and no provider wrote it, so
+                                # "last refresh" actually showed the time of the last check.
                                 refreshed_data["lastRefreshAt"] = datetime.now(
                                     timezone.utc
                                 ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -346,9 +342,9 @@ class SyncEngine:
                 if denied:
                     return denied
                 log_msg("FAILURE", f"[{conn.provider} · {conn.name}] {step} error: {e}")
-                # Sem isto a excecao some do resumo: o agendador marca o
-                # ciclo como bem-sucedido e o historico da tela nao
-                # mostra a falha que acabou de acontecer.
+                # Without this the exception vanishes from the summary: the scheduler marks the
+                # cycle as successful and the screen history does not show the failure that has
+                # just happened.
                 summary.setdefault("errors", []).append(
                     f"[{conn.provider} · {conn.name}] {e}"
                 )
@@ -370,25 +366,25 @@ class SyncEngine:
         if stopped:
             return stopped
 
-        # O agendador deriva o resultado do ciclo de summary["success"]. Sem
-        # isto, um provider que levantou excecao aparecia no historico e o ciclo
-        # ainda era anunciado como bem-sucedido.
+        # The scheduler derives the cycle result from summary["success"]. Without this,
+        # a provider that raised an exception showed up in the history and the cycle was
+        # still announced as successful.
         summary["success"] = not summary.get("errors")
         return summary
 
 
-def run_daemon(settings: Settings, pendente: Optional[Callable[[], bool]] = None):
+def run_daemon(settings: Settings, pending_request: Optional[Callable[[], bool]] = None):
     """Run the continuous daemon loop with signal handling and optional web server.
 
-    `pendente` is called once a second until it returns True: what has to wait for
-    the gateway to create its database folder.
+    `pending_request` is called once a second until it returns True: what has to
+    wait for the gateway to create its database folder.
     """
     engine = SyncEngine(settings)
     running = True
 
     def handle_signal(sig, frame):
         nonlocal running
-        print(f"\n[!] Signal {sig} received. Shutting down {NOME_DO_PRODUTO} gracefully...", flush=True)
+        print(f"\n[!] Signal {sig} received. Shutting down {PRODUCT_NAME} gracefully...", flush=True)
         running = False
 
     signal.signal(signal.SIGINT, handle_signal)
@@ -416,7 +412,7 @@ def run_daemon(settings: Settings, pendente: Optional[Callable[[], bool]] = None
     cron_scheduler = CronScheduler(
         sync_callback=engine.sync_all,
         interval_seconds=settings.cron_interval,
-        name=f"{NOME_DO_PRODUTO}-CronScheduler",
+        name=f"{PRODUCT_NAME}-CronScheduler",
     )
 
     # Start embedded web server if enabled
@@ -442,10 +438,10 @@ def run_daemon(settings: Settings, pendente: Optional[Callable[[], bool]] = None
         print("[*] Automatic scheduler disabled (CRON_ENABLED=0); use manual trigger.", flush=True)
 
     while running:
-        if pendente and pendente():
-            pendente = None
+        if pending_request and pending_request():
+            pending_request = None
         time.sleep(1)
 
     cron_scheduler.stop()
-    print(f"[*] {NOME_DO_PRODUTO} terminated cleanly.", flush=True)
+    print(f"[*] {PRODUCT_NAME} terminated cleanly.", flush=True)
 

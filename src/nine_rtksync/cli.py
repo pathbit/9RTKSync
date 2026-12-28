@@ -5,9 +5,10 @@ import sys
 
 from .config import Settings
 from .daemon import SyncEngine, run_daemon
-from .identidade import NOME_DO_GATEWAY, NOME_DO_PRODUTO
-from .gateway import banco_sem_permissao, banco_utilizavel, get_all_combos, get_all_connections
-from .logs import setup_logging
+from .identity import GATEWAY_NAME, PRODUCT_NAME
+from .gateway import db_permission_error, db_is_usable, get_all_combos, get_all_connections
+from .logs import earlier_release_log, setup_logging
+from .prefs import settle_language
 
 
 # The marker says whether there is something to do: an account nobody has checked
@@ -20,7 +21,7 @@ STATUS_MARKERS = {
 
 def print_status_table(settings: Settings):
     """Render a formatted table displaying the status of all connections in terminal."""
-    usable, reason = banco_utilizavel(settings.db_path)
+    usable, reason = db_is_usable(settings.db_path)
     if not usable:
         print(f"[ERROR] {reason}", file=sys.stderr)
         sys.exit(1)
@@ -29,7 +30,7 @@ def print_status_table(settings: Settings):
         combos = get_all_combos(settings.db_path)
     except Exception as e:
         # A refusal of access names its cure; any other failure is shown as it is.
-        reason = banco_sem_permissao(settings.db_path, e) or e
+        reason = db_permission_error(settings.db_path, e) or e
         print(f"[ERROR] Error querying SQLite database ({settings.db_path}): {reason}", file=sys.stderr)
         sys.exit(1)
 
@@ -43,7 +44,7 @@ def print_status_table(settings: Settings):
     print("  " + "-" * 74)
 
     for c in conns:
-        tipo = "OAuth 2.0" if c.is_oauth else ("API Key" if c.has_api_key else "Other")
+        type_label = "OAuth 2.0" if c.is_oauth else ("API Key" if c.has_api_key else "Other")
         rem = c.remaining_seconds
         if c.is_oauth:
             if rem is None:
@@ -53,13 +54,13 @@ def print_status_table(settings: Settings):
             else:
                 val_str = f"{rem // 60} min ({rem}s)"
         else:
-            # Chave de API nao carrega validade; dizer "ilimitada" seria
-            # uma afirmacao que nada no dado sustenta.
+            # An API key carries no expiry; saying "unlimited" would be a claim that
+            # nothing in the data supports.
             val_str = "Not applicable"
 
         status_icon = STATUS_MARKERS.get(c.health_status, "[ERROR]")
         # The name column is nullable in the gateway's schema.
-        print(f"  {c.provider:<16} {(c.name or '')[:25]:<26} {tipo:<10} {status_icon} {c.health_status:<7} {val_str:<14}")
+        print(f"  {c.provider:<16} {(c.name or '')[:25]:<26} {type_label:<10} {status_icon} {c.health_status:<7} {val_str:<14}")
 
     print(f"\n[*] Resilience & Fallback Combos ({len(combos)}):")
     print(f"  {'COMBO NAME':<26} {'TYPE':<12} {'CASCADE MODELS'}")
@@ -72,10 +73,10 @@ def print_status_table(settings: Settings):
 
     print("\n" + "=" * 76 + "\n")
 
-    # Listou, mas nenhum ciclo consegue gravar: sair com 0 escondia isso de um script.
-    recusa = banco_sem_permissao(settings.db_path)
-    if recusa:
-        print(f"[ERROR] {recusa}", file=sys.stderr)
+    # It listed, but no cycle can write: exiting with 0 hid that from a script.
+    refusal = db_permission_error(settings.db_path)
+    if refusal:
+        print(f"[ERROR] {refusal}", file=sys.stderr)
         sys.exit(1)
 
 
@@ -105,13 +106,13 @@ def recovery_notice(recovery_file: str, recovery_hash: str) -> str:
     )
 
 
-def anunciar_recuperacao(settings: Settings, logger) -> bool:
-    """Gera, uma vez, a credencial de recuperação e diz onde ela está.
+def announce_recovery(settings: Settings, logger) -> bool:
+    """Generates the recovery credential, once, and says where it is.
 
-    É a porta de volta ao painel para quem esqueceu a senha definida na tela. O
-    valor NÃO vai para o log, que costuma ser coletado e lido por muita gente:
-    fica no arquivo com modo 0600. Devolve False enquanto a pasta dele não
-    existe -- quem a cria é o gateway.
+    It is the way back into the dashboard for whoever forgot the password set on
+    the screen. The value does NOT go to the log, which tends to be collected and
+    read by many people: it stays in the file with mode 0600. Returns False while
+    its folder does not exist -- the gateway is what creates it.
     """
     if not settings.recovery_folder_ready():
         return False
@@ -124,13 +125,13 @@ def anunciar_recuperacao(settings: Settings, logger) -> bool:
 
 def main():
     parser = argparse.ArgumentParser(
-        prog=NOME_DO_PRODUTO,
-        description=f"{NOME_DO_PRODUTO} · {NOME_DO_GATEWAY} Universal Token & Connection Synchronizer",
+        prog=PRODUCT_NAME,
+        description=f"{PRODUCT_NAME} · {GATEWAY_NAME} Universal Token & Connection Synchronizer",
     )
     parser.add_argument(
         "--db-path",
         dest="db_path",
-        help=f"Path to {NOME_DO_GATEWAY} SQLite database (data.sqlite)",
+        help=f"Path to {GATEWAY_NAME} SQLite database (data.sqlite)",
     )
     parser.add_argument(
         "--status",
@@ -186,18 +187,18 @@ def main():
         print(f"[ERROR] {e}", file=sys.stderr)
         raise SystemExit(2)
 
-    # As opcoes de linha de comando sao aplicadas ANTES de qualquer estado
-    # persistente ser resolvido. Com --db-path apontando para outro lugar, o log
-    # e a credencial de recuperacao nasciam ao lado do banco antigo, e a
-    # autenticacao depois procurava o arquivo ao lado do banco novo: a
-    # credencial de emergencia gerada e anunciada nunca abria o painel.
+    # Command-line options are applied BEFORE any persistent state is resolved.
+    # With --db-path pointing elsewhere, the log and the recovery credential were
+    # created next to the old database, and authentication later looked for the
+    # file next to the new one: the emergency credential that was generated and
+    # announced never opened the dashboard.
     if args.db_path:
         settings.db_path = args.db_path
     if args.interval:
         settings.sync_interval = args.interval
-        # O agendador le cron_interval, que ja foi derivado do ambiente antes de
-        # as opcoes chegarem aqui. Sem esta linha, --interval 60 aparecia no
-        # banner de inicializacao e o cron seguia no intervalo antigo.
+        # The scheduler reads cron_interval, which was already derived from the
+        # environment before the options got here. Without this line, --interval 60
+        # showed up in the startup banner and cron kept the old interval.
         settings.cron_interval = args.interval
     if args.port:
         settings.web_port = args.port
@@ -217,7 +218,11 @@ def main():
         print_status_table(settings)
         return
 
-    recuperacao_pronta = anunciar_recuperacao(settings, logger)
+    # Before anything writes to the data folder or opens the preference database.
+    record_language = settle_language(
+        settings.get_prefs_path(), settings.get_recovery_file_path(), settings.get_auth_file_path(),
+        earlier_release_log(settings.db_path))
+    recovery_ready = announce_recovery(settings, logger)
 
     if args.once:
         engine = SyncEngine(settings)
@@ -233,8 +238,9 @@ def main():
         return
 
     # Daemon mode (default)
-    pendente = None if recuperacao_pronta else (lambda: anunciar_recuperacao(settings, logger))
-    run_daemon(settings, pendente)
+    pending_request = None if recovery_ready else (
+        lambda: record_language() and announce_recovery(settings, logger))
+    run_daemon(settings, pending_request)
 
 
 if __name__ == "__main__":

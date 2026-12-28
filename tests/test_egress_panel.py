@@ -1,16 +1,17 @@
-"""A saída de rede de cada conta precisa aparecer na tela.
+"""Each account's network egress has to show on the screen.
 
-O risco de bloqueio não vem de várias sessões na mesma conta — os provedores
-convivem com isso — e sim de **várias contas saindo pelo mesmo endereço**, que
-é o estado natural de um gateway com todas elas cadastradas. O modelo já sabia
-calcular esse vínculo e nada no painel o mostrava, então o operador só
-descobriria o problema depois do provedor.
+The risk of being blocked does not come from several sessions on the same account
+— providers live with that — but from **several accounts leaving through the same
+address**, which is the natural state of a gateway with all of them registered.
+The model already knew how to compute that link and nothing on the dashboard
+showed it, so the operator would only find out about the problem after the
+provider did.
 
-Estes testes fixam duas decisões:
+These tests pin down two decisions:
 
-- compartilhar o endereço só vira aviso a partir da **segunda** conta: sozinha,
-  ela é a única dona daquele IP e não há o que sinalizar;
-- o painel é somente leitura — quem roteia a requisição é o gateway.
+- sharing the address only becomes a warning from the **second** account on:
+  alone, it is the only owner of that IP and there is nothing to flag;
+- the dashboard is read-only — the gateway is what routes the request.
 """
 
 import json
@@ -18,83 +19,89 @@ import unittest
 
 from nine_rtksync.models import ConnectionRecord
 from nine_rtksync import render
+from nine_rtksync.i18n import translate
+
+OWN_EGRESS = translate("egress.bound", "pt")
+# Up to the number of accounts, which differs from case to case.
+SHARED = translate("egress.shared", "pt").split("{count}")[0]
+ONLY_ACCOUNT = translate("egress.single", "pt")
 
 
-def conexao(nome: str, **dados) -> ConnectionRecord:
+def connection(name: str, **data) -> ConnectionRecord:
     return ConnectionRecord(
-        id=nome,
-        provider=dados.pop("provider", "groq"),
-        name=nome,
+        id=name,
+        provider=data.pop("provider", "groq"),
+        name=name,
         created_at="2026-01-01",
         updated_at="2026-01-01",
-        data_raw=json.dumps(dados),
+        data_raw=json.dumps(data),
     )
 
 
-def vinculada(nome: str, pool: str) -> ConnectionRecord:
-    return conexao(
-        nome,
+def bound_connection(name: str, pool: str) -> ConnectionRecord:
+    return connection(
+        name,
         apiKey="gsk_x",
         providerSpecificData={"proxyPoolId": pool, "connectionProxyEnabled": True},
     )
 
 
-def compartilhada(nome: str) -> ConnectionRecord:
-    return conexao(nome, apiKey="gsk_x", providerSpecificData={})
+def shared_connection(name: str) -> ConnectionRecord:
+    return connection(name, apiKey="gsk_x", providerSpecificData={})
 
 
-class TestVinculoAparece(unittest.TestCase):
-    def html(self, conexoes):
-        return render.render_connections_table(conexoes, refresh_margin=900, lang="pt")
+class TestBindingIsShown(unittest.TestCase):
+    def html(self, connections):
+        return render.render_connections_table(connections, refresh_margin=900, lang="pt")
 
     def test_a_bound_account_shows_its_own_pool(self):
-        h = self.html([vinculada("Conta A", "pool-a")])
+        h = self.html([bound_connection("Account A", "pool-a")])
         self.assertIn("pool-a", h)
-        self.assertIn("saída própria", h)
+        self.assertIn(OWN_EGRESS, h)
 
     def test_two_accounts_on_the_gateway_address_raise_a_warning(self):
-        h = self.html([compartilhada("Conta A"), compartilhada("Conta B")])
-        self.assertIn("divide o endereço do gateway", h)
-        # bg-warning-subtle, e nao text-bg-warning-subtle: a segunda NAO existe
-        # no Bootstrap 5.3.3 (so ha text-bg-warning, sem o sufixo), entao o
-        # badge renderizava sem fundo nenhum -- texto solto onde devia haver
-        # destaque. O teste travava a classe inexistente e por isso o defeito
-        # atravessou verde.
-        self.assertIn("bg-warning-subtle", h, "o estado que importa precisa se destacar")
+        h = self.html([shared_connection("Account A"), shared_connection("Account B")])
+        self.assertIn(SHARED, h)
+        # bg-warning-subtle, not text-bg-warning-subtle: the latter does NOT exist in
+        # Bootstrap 5.3.3 (there is only text-bg-warning, without the suffix), so the
+        # badge rendered with no background at all -- loose text where there should be
+        # a highlight. The test pinned the nonexistent class, and so the defect went
+        # through green.
+        self.assertIn("bg-warning-subtle", h, "the state that matters has to stand out")
 
     def test_a_single_account_sharing_is_not_a_warning(self):
-        # Uma conta sozinha e a unica dona daquele IP: nao ha nada a alertar.
-        h = self.html([compartilhada("Conta unica")])
-        self.assertIn("única conta", h)
+        # A lone account is the only owner of that IP: there is nothing to warn about.
+        h = self.html([shared_connection("Lone account")])
+        self.assertIn(ONLY_ACCOUNT, h)
         self.assertNotIn("bg-warning-subtle", h)
 
     def test_a_bound_account_does_not_count_toward_the_warning(self):
-        # Duas contas, mas so uma compartilha: ainda nao ha duas no mesmo IP.
-        h = self.html([vinculada("Conta A", "pool-a"), compartilhada("Conta B")])
-        self.assertNotIn("divide o endereço do gateway", h)
+        # Two accounts, but only one shares: there are not yet two on the same IP.
+        h = self.html([bound_connection("Account A", "pool-a"), shared_connection("Account B")])
+        self.assertNotIn(SHARED, h)
 
     def test_three_sharing_accounts_report_the_real_count(self):
-        h = self.html([compartilhada("A"), compartilhada("B"), compartilhada("C")])
+        h = self.html([shared_connection("A"), shared_connection("B"), shared_connection("C")])
         self.assertIn("3", h)
 
     def test_a_local_instance_has_no_egress_mark(self):
-        # Instancia local nao sai para o provedor: a marca nao se aplica.
-        local = conexao(
+        # A local instance does not go out to the provider: the mark does not apply.
+        local = connection(
             "Ollama",
             provider="openai-compatible-chat-ollama-local",
             baseUrl="http://127.0.0.1:11434/v1",
-            apiKey="fachada",
+            apiKey="placeholder",
         )
         h = self.html([local])
-        self.assertNotIn("saída própria", h)
-        self.assertNotIn("divide o endereço", h)
+        self.assertNotIn(OWN_EGRESS, h)
+        self.assertNotIn(SHARED, h)
 
 
-class TestPainelNaoEscreve(unittest.TestCase):
+class TestDashboardNeverWrites(unittest.TestCase):
     def test_the_pool_name_is_escaped(self):
-        # O nome vem do banco do gateway: tratar como texto, nunca como HTML.
+        # The name comes from the gateway database: treat it as text, never as HTML.
         h = render.render_connections_table(
-            [vinculada("Conta", '<img src=x onerror=alert(1)>')], refresh_margin=900, lang="pt"
+            [bound_connection("Account", '<img src=x onerror=alert(1)>')], refresh_margin=900, lang="pt"
         )
         self.assertNotIn("<img src=x", h)
         self.assertIn("&lt;img", h)

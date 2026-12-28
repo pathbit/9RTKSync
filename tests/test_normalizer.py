@@ -79,36 +79,36 @@ class TestNormalizer(unittest.TestCase):
 class TestANumberThatIsNotAnInstant(unittest.TestCase):
     """Infinity, NaN or an integer too large for a float never raise: they are not an instant."""
 
-    VALORES = (10 ** 400, -(10 ** 400), float("inf"), float("-inf"), float("nan"), "inf", "-inf", "nan", "1e999", "9" * 400)
+    VALUES = (10 ** 400, -(10 ** 400), float("inf"), float("-inf"), float("nan"), "inf", "-inf", "nan", "1e999", "9" * 400)
 
     def test_the_parser_answers_none(self):
-        for valor in self.VALORES:
-            with self.subTest(valor=str(valor)[:12]):
-                self.assertIsNone(parse_iso_or_str_to_ms(valor))
-                self.assertIsNone(to_epoch_ms(valor))
+        for value in self.VALUES:
+            with self.subTest(value=str(value)[:12]):
+                self.assertIsNone(parse_iso_or_str_to_ms(value))
+                self.assertIsNone(to_epoch_ms(value))
 
     def test_a_row_holding_one_is_not_an_error(self):
-        for campo in ("expiresAt", "rateLimitedUntil", "modelLock_gemini-2.5-pro"):
-            for valor in (10 ** 400, "inf", float("nan")):
-                with self.subTest(campo=campo, valor=str(valor)[:12]):
-                    normalize_connection_data({"refreshToken": "r", campo: valor})
+        for field_name in ("expiresAt", "rateLimitedUntil", "modelLock_gemini-2.5-pro"):
+            for value in (10 ** 400, "inf", float("nan")):
+                with self.subTest(field_name=field_name, value=str(value)[:12]):
+                    normalize_connection_data({"refreshToken": "r", field_name: value})
 
 
 class TestABooleanIsNotAnInstant(unittest.TestCase):
     """True is an int in Python: read as second 1 of 1970, a lock holding it was removed as expired."""
 
     def test_the_parser_answers_none(self):
-        for valor in (True, False):
-            with self.subTest(valor=valor):
-                self.assertIsNone(parse_iso_or_str_to_ms(valor))
-                self.assertIsNone(to_epoch_ms(valor))
+        for value in (True, False):
+            with self.subTest(value=value):
+                self.assertIsNone(parse_iso_or_str_to_ms(value))
+                self.assertIsNone(to_epoch_ms(value))
 
     def test_a_lock_holding_one_is_left_as_stored(self):
-        for campo in ("rateLimitedUntil", "modelLock_gemini-2.5-pro"):
-            with self.subTest(campo=campo):
-                modified, data, notes = normalize_connection_data({"refreshToken": "r", campo: True})
+        for field_name in ("rateLimitedUntil", "modelLock_gemini-2.5-pro"):
+            with self.subTest(field_name=field_name):
+                modified, data, notes = normalize_connection_data({"refreshToken": "r", field_name: True})
                 self.assertFalse(modified)
-                self.assertIs(data[campo], True)
+                self.assertIs(data[field_name], True)
                 self.assertEqual(notes, [])
 
 

@@ -1,13 +1,13 @@
-"""Toda página servida declara o ícone da aba.
+"""Every page served declares the tab icon.
 
-`/favicon.ico` responde 401 atrás do Basic Auth, então o navegador não consegue
-buscá-lo: sem um `<link rel="icon">` embutido, a aba fica com o quadrado
-genérico. O painel é uma aba que o operador deixa aberta o dia inteiro, e três
-abas genéricas lado a lado são indistinguíveis.
+`/favicon.ico` answers 401 behind Basic Auth, so the browser cannot fetch it:
+without an embedded `<link rel="icon">`, the tab is left with the generic
+square. The dashboard is a tab the operator keeps open all day, and three
+generic tabs side by side cannot be told apart.
 
-O ícone vai como data URI justamente por isso — não depende de requisição, e
-por isso funciona também na página de erro, que é servida antes de qualquer
-autenticação.
+The icon goes as a data URI for exactly that reason — it depends on no request,
+and so it also works on the error page, which is served before any
+authentication.
 """
 
 import pathlib
@@ -15,46 +15,46 @@ import re
 import sys
 import unittest
 
-RAIZ = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(RAIZ / "src"))
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
 
 from nine_rtksync import render  # noqa: E402
 
-RENDER = RAIZ / "src" / "nine_rtksync" / "render.py"
+RENDER = ROOT / "src" / "nine_rtksync" / "render.py"
 
 
-class TodaPaginaTemIcone(unittest.TestCase):
+class EveryPageHasAnIcon(unittest.TestCase):
     def setUp(self):
-        self.fonte = RENDER.read_text(encoding="utf-8")
+        self.source = RENDER.read_text(encoding="utf-8")
 
-    def test_o_icone_e_uma_constante_unica(self):
-        """Duplicar o SVG em cada página é como as duas cópias divergem."""
+    def test_the_icon_is_a_single_constant(self):
+        """Duplicating the SVG on each page is how the two copies drift apart."""
         self.assertIsNotNone(
-            re.search(r"^FAVICON = ", self.fonte, re.M),
-            "o ícone tem de ser uma constante no topo do módulo",
+            re.search(r"^FAVICON = ", self.source, re.M),
+            "the icon has to be a constant at the top of the module",
         )
         self.assertEqual(
-            self.fonte.count("data:image/svg+xml"),
+            self.source.count("data:image/svg+xml"),
             1,
-            "o SVG do ícone aparece mais de uma vez: é assim que as cópias divergem",
+            "the icon SVG appears more than once: that is how copies drift apart",
         )
 
-    def test_todo_documento_servido_declara_o_icone(self):
-        """Conta os <head> e exige um <link rel=icon> para cada um."""
-        heads = self.fonte.count("<head>")
-        icones = len(re.findall(r'<link rel="icon" href="\{FAVICON\}">', self.fonte))
+    def test_every_served_document_declares_the_icon(self):
+        """Counts the <head> tags and requires a <link rel=icon> for each one."""
+        heads = self.source.count("<head>")
+        icons = len(re.findall(r'<link rel="icon" href="\{FAVICON\}">', self.source))
         self.assertEqual(
-            icones,
+            icons,
             heads,
-            f"{heads} documentos servidos e {icones} declarações de ícone: "
-            "a aba de algum deles fica com o ícone genérico",
+            f"{heads} documents served and {icons} icon declarations: "
+            "the tab of one of them is left with the generic icon",
         )
 
-    def test_o_icone_nao_depende_de_requisicao(self):
-        """Um href para arquivo seria buscado, e /favicon.ico responde 401."""
+    def test_the_icon_needs_no_request(self):
+        """An href to a file would be fetched, and /favicon.ico answers 401."""
         self.assertTrue(
             render.FAVICON.startswith("data:"),
-            "o ícone precisa ser data URI: qualquer URL seria buscada e levaria 401",
+            "the icon has to be a data URI: any URL would be fetched and get a 401",
         )
 
 

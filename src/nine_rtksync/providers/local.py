@@ -7,9 +7,9 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from ..credential_check import STATE_UNREACHABLE
-from ..gateway import credencial_protegida
-from ..identidade import NOME_DO_PRODUTO
+from ..credential_check import STATE_UNREACHABLE, close_http_error
+from ..gateway import credential_is_protected
+from ..identity import PRODUCT_NAME
 from ..models import ConnectionRecord
 from .base import BaseProvider
 
@@ -38,7 +38,7 @@ class LocalProvider(BaseProvider):
         Returns ``(models, error)``. An **empty error means the instance
         answered**, even with an empty catalog: a freshly installed Ollama with
         no model pulled is online, and reporting it as unreachable would light
-        up the panel for a service that is working.
+        up the dashboard for a service that is working.
         """
         if not base_url:
             return [], "baseUrl not declared on the connection"
@@ -56,7 +56,7 @@ class LocalProvider(BaseProvider):
         for path in MODEL_CATALOG_PATHS:
             target = f"{origin}{path}" if path.startswith("/api") else f"{root}{path}"
             try:
-                req = urllib.request.Request(target, headers={"User-Agent": f"{NOME_DO_PRODUTO}-LocalProbe/1.0"})
+                req = urllib.request.Request(target, headers={"User-Agent": f"{PRODUCT_NAME}-LocalProbe/1.0"})
                 if api_key:
                     # Unredirected: urllib repeats every other header at the
                     # target of a 3xx, and the key is for this address only.
@@ -66,6 +66,7 @@ class LocalProvider(BaseProvider):
             except urllib.error.HTTPError as e:
                 # The host answered, this path just is not the right one — keep trying.
                 last_error = str(e)
+                close_http_error(e)
                 if api_key and getattr(req, "redirect_dict", None):
                     # urllib followed a 3xx, and the key stayed behind.
                     last_error += KEY_NOT_SENT_AFTER_REDIRECT
@@ -89,8 +90,8 @@ class LocalProvider(BaseProvider):
                 last_error = str(e)
                 continue
 
-            # Chegar aqui significa resposta HTTP valida e JSON parseavel: o
-            # servico esta de pe, tendo modelo ou nao.
+            # Getting here means a valid HTTP response and parseable JSON: the service is
+            # up, with or without a model.
             answered = True
             models = self._extract_model_names(payload)
             if models:
@@ -126,18 +127,18 @@ class LocalProvider(BaseProvider):
         # A rateLimitedUntil that is still running is the gateway's cooldown and
         # stays where it is; the normalizer already removes the expired ones.
 
-        # Discover the models the local instance serves, so the panel can show them.
+        # Discover the models the local instance serves, so the dashboard can show them.
         # An envelope is never a bearer: a keyless connection is probed without one.
-        api_key = "" if credencial_protegida(conn.api_key) else conn.api_key or ""
+        api_key = "" if credential_is_protected(conn.api_key) else conn.api_key or ""
         models, probe_error = self.discover_models(conn.base_url or "", api_key)
         now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
-        # Erro vazio significa que a instancia respondeu -- com catalogo cheio ou
-        # vazio. Uma instalacao recem-feita, sem modelo baixado, esta no ar.
+        # An empty error means the instance responded -- with a full or empty catalog.
+        # A freshly made install, with no model downloaded, is up.
         if models or not probe_error:
-            # Inclui o caso de esvaziar: uma instancia que tinha modelos e
-            # passou a nao ter precisa deixar de exibi-los, senao a tela mostra
-            # para sempre um catalogo que nao existe mais.
+            # Includes the case of emptying: an instance that had models and now has none
+            # must stop showing them, otherwise the screen shows forever a catalog that no
+            # longer exists.
             if data.get("discoveredModels") != models:
                 data["discoveredModels"] = models
                 modified = True
@@ -148,17 +149,17 @@ class LocalProvider(BaseProvider):
             else:
                 messages.append("Local instance answered with an empty model catalog")
 
-            marcada = (data.get("testStatus") == "unreachable"
+            marked = (data.get("testStatus") == "unreachable"
                        or data.get("credentialState") == STATE_UNREACHABLE)
             # An error of a request the gateway made carries errorCode and is its
             # own. Without one, the text left is a connection error just disproved.
             stale = bool(data.get("lastError")) and not data.get("errorCode")
-            if marcada or stale or data.get("testStatus") != "active":
-                if marcada:
+            if marked or stale or data.get("testStatus") != "active":
+                if marked:
                     data.pop("credentialState", None)
-                if marcada or stale:
-                    for chave in ("lastError", "lastErrorAt"):
-                        data.pop(chave, None)
+                if marked or stale:
+                    for key in ("lastError", "lastErrorAt"):
+                        data.pop(key, None)
                 data["testStatus"] = "active"
                 data["lastTested"] = now_iso
                 modified = True
@@ -178,8 +179,8 @@ class LocalProvider(BaseProvider):
                 data["lastTested"] = now_iso
                 modified = True
 
-        # Uma sondagem local nunca renova credencial: ela descobre catalogo e
-        # estado. O primeiro elemento e a contagem de renovacao do ciclo, entao
-        # aqui e sempre False; o dado segue para ser gravado assim mesmo.
+        # A local probe never refreshes a credential: it discovers catalog and state.
+        # The first element is the refresh count of the cycle, so here it is always
+        # False; the data goes on to be written anyway.
         return False, data if modified else None, messages
 

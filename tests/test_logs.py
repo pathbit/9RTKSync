@@ -1,4 +1,4 @@
-"""Testes do log persistente em arquivo, rotação e expurgo por idade."""
+"""Tests of the persistent log file, rotation and purge by age."""
 
 import os
 import tempfile
@@ -23,7 +23,7 @@ class TestLogRetention(unittest.TestCase):
     def _touch(self, name: str, age_days: float):
         path = os.path.join(self.log_dir, name)
         with open(path, "w", encoding="utf-8") as f:
-            f.write("linha de log\n")
+            f.write("log line\n")
         past = time.time() - (age_days * 86400)
         os.utime(path, (past, past))
         return path
@@ -37,7 +37,7 @@ class TestLogRetention(unittest.TestCase):
             self.assertEqual(logs.get_retention_days(), 90)
 
     def test_invalid_retention_falls_back_to_default(self):
-        with unittest.mock.patch.dict(os.environ, {"LOG_RETENTION_DAYS": "nao-e-numero"}, clear=True):
+        with unittest.mock.patch.dict(os.environ, {"LOG_RETENTION_DAYS": "not-a-number"}, clear=True):
             self.assertEqual(logs.get_retention_days(), 30)
 
     def test_retention_has_a_floor_of_one_day(self):
@@ -48,7 +48,7 @@ class TestLogRetention(unittest.TestCase):
         recent = self._touch(f"{logs.LOG_FILE_NAME}.2026-09-10", age_days=2)
         old = self._touch(f"{logs.LOG_FILE_NAME}.2026-07-01", age_days=45)
         active = self._touch(logs.LOG_FILE_NAME, age_days=99)
-        unrelated = self._touch("outro-servico.log.2026-01-01", age_days=99)
+        unrelated = self._touch("other-service.log.2026-01-01", age_days=99)
 
         with unittest.mock.patch.dict(os.environ, {}, clear=True):
             removed = logs.purge_expired_logs(self.log_dir)
@@ -56,9 +56,9 @@ class TestLogRetention(unittest.TestCase):
         self.assertEqual(removed, 1)
         self.assertFalse(os.path.exists(old))
         self.assertTrue(os.path.exists(recent))
-        # O arquivo ativo nunca e apagado, mesmo que a data de modificacao seja antiga.
+        # The active file is never deleted, even if its modification date is old.
         self.assertTrue(os.path.exists(active))
-        # Arquivos de outros servicos no mesmo diretorio ficam intactos.
+        # Files of other services in the same directory are left intact.
         self.assertTrue(os.path.exists(unrelated))
 
     def test_purge_respects_a_longer_configured_retention(self):
@@ -71,7 +71,7 @@ class TestLogRetention(unittest.TestCase):
         self.assertTrue(os.path.exists(old))
 
     def test_purge_on_missing_directory_is_a_noop(self):
-        self.assertEqual(logs.purge_expired_logs(os.path.join(self.tmp_dir.name, "nao-existe")), 0)
+        self.assertEqual(logs.purge_expired_logs(os.path.join(self.tmp_dir.name, "does-not-exist")), 0)
 
 
 class TestLogSetup(unittest.TestCase):
@@ -87,7 +87,7 @@ class TestLogSetup(unittest.TestCase):
         log_dir = os.path.join(self.tmp_dir.name, "logs")
         with unittest.mock.patch.dict(os.environ, {"LOG_DIR": log_dir, "LOG_TO_STDOUT": "0"}, clear=True):
             logger = logs.setup_logging()
-            logger.info("[SYNC] token renovado")
+            logger.info("[SYNC] token refreshed")
             for handler in logger.handlers:
                 handler.flush()
 
@@ -96,7 +96,7 @@ class TestLogSetup(unittest.TestCase):
             with open(log_file, "r", encoding="utf-8") as f:
                 content = f.read()
 
-        self.assertIn("[SYNC] token renovado", content)
+        self.assertIn("[SYNC] token refreshed", content)
 
     def test_stdout_mirror_can_be_disabled(self):
         log_dir = os.path.join(self.tmp_dir.name, "logs")
@@ -117,8 +117,8 @@ class TestLogSetup(unittest.TestCase):
         self.assertEqual(len(stream_handlers), 1)
 
     def test_unwritable_directory_does_not_break_startup(self):
-        # Um caminho impossivel de criar nao pode derrubar o sincronizador.
-        impossible = "/proc/nao-pode-criar/logs"
+        # A path that is impossible to create cannot take down the synchronizer.
+        impossible = "/proc/cannot-create/logs"
         with unittest.mock.patch.dict(os.environ, {"LOG_DIR": impossible, "LOG_TO_STDOUT": "0"}, clear=True):
             logger = logs.setup_logging()
         self.assertIsNotNone(logger)

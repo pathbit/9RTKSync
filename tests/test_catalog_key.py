@@ -1,9 +1,9 @@
 """The key that reads the model catalogue has to be a key that can be sent.
 
-Measured on one of the gateway rewrites: keys created in the gateway's own panel
+Measured on one of the gateway rewrites: keys created in the gateway's own dashboard
 are stored only as a hash (a NUL byte followed by ``argon2id:``; another variant
 stores ``sha256:...``). The synchronizer sent that text as the bearer, the
-gateway answered 400 and the panel said the gateway had not answered.
+gateway answered 400 and the dashboard said the gateway had not answered.
 
 Every secret in this file is fake.
 """
@@ -17,7 +17,7 @@ import unittest
 import unittest.mock
 
 from nine_rtksync.config import Settings
-from nine_rtksync.gateway import carregar_painel, esquece_o_catalogo, get_active_api_key, ler_catalogo
+from nine_rtksync.gateway import load_dashboard_data, forget_catalog, get_active_api_key, read_catalog
 
 GATEWAY = "http://gateway.invalid:20128"
 HASH_ONLY = "\x00argon2id:" + "a" * 64
@@ -49,8 +49,8 @@ class KeyStoreCase(unittest.TestCase):
         con.commit()
         con.close()
         # The catalogue is memorized per gateway address for two minutes.
-        esquece_o_catalogo()
-        self.addCleanup(esquece_o_catalogo)
+        forget_catalog()
+        self.addCleanup(forget_catalog)
 
     def issue(self, key, created_at, active=1):
         con = sqlite3.connect(self.db_path)
@@ -70,7 +70,7 @@ class KeyStoreCase(unittest.TestCase):
             return Response(json.dumps(CATALOGUE).encode())
 
         with unittest.mock.patch("urllib.request.urlopen", side_effect=answer):
-            result = ler_catalogo(GATEWAY, self.db_path, *args)
+            result = read_catalog(GATEWAY, self.db_path, *args)
         return result, sent
 
 
@@ -171,7 +171,7 @@ class TestNoKeyThatCanBeSentIsNotAGatewayThatDidNotAnswer(KeyStoreCase):
     def test_the_panel_says_no_key(self):
         self.issue(HASH_ONLY, "2020-01-01T00:00:00Z")
         with unittest.mock.patch("urllib.request.urlopen", side_effect=AssertionError("nothing to send")):
-            panel = carregar_painel(Settings(db_path=self.db_path, router_url=GATEWAY))
+            panel = load_dashboard_data(Settings(db_path=self.db_path, router_url=GATEWAY))
         self.assertEqual(panel["model_states"]["catalog"], "no_key")
 
     def test_a_plain_key_in_the_database_is_still_used(self):
@@ -227,7 +227,7 @@ class TestRouterApiKeyIsUsedInsteadOfTheDatabase(KeyStoreCase):
 
         settings = Settings(db_path=self.db_path, router_url=GATEWAY, router_api_key="sk-FAKE-from-env-0000000")
         with unittest.mock.patch("urllib.request.urlopen", side_effect=answer):
-            panel = carregar_painel(settings)
+            panel = load_dashboard_data(settings)
 
         self.assertEqual(panel["model_states"]["catalog"], "ok")
         self.assertEqual(sent, ["Bearer sk-FAKE-from-env-0000000"])
