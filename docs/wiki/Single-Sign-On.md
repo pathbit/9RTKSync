@@ -130,7 +130,7 @@ Nothing here traps you outside the dashboard. In increasing order of bluntness:
 5. **The emergency switch**: set `SSO_DISABLED=1` in the environment and bring
    the container back up. It beats the database without touching it, so nothing
    you configured is lost when you take the variable back out.
-6. **From the screen**: open Settings, set the provider to *Disabled*, type the
+6. **From the screen**: open Settings, switch **Enable OpenID Connect (OIDC)** off, type the
    dashboard password, save.
 
 One thing that looks like a bug and is not: signing out ends the **dashboard**
