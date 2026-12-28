@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
-"""Mede o perfil de consumo real de um agente a partir do historico do Claude Code.
+"""Measures an agent's real consumption profile from the Claude Code history.
 
-Le APENAS os campos numericos de `usage`, o `message.id` e o `timestamp`.
-Nenhum conteudo de conversa e lido, agregado ou impresso.
+Reads ONLY the numeric `usage` fields, `message.id` and `timestamp`. No
+conversation content is read, aggregated or printed.
 
-Cuidado que muda o resultado: uma unica resposta da API costuma ser gravada em
-VARIAS linhas `type: "assistant"` (texto + cada bloco de ferramenta), todas com
-o mesmo `message.id` e o mesmo objeto `usage`. Contar linhas infla requisicoes e
-tokens em ~2x. Aqui cada `message.id` conta uma vez, e o proprio script imprime
-a razao linhas/ids para que esse fator nao precise ser afirmado sem medida.
+A caveat that changes the result: a single API response is usually written as
+SEVERAL `type: "assistant"` lines (text + each tool block), all with the same
+`message.id` and the same `usage` object. Counting lines inflates requests and
+tokens by ~2x. Here each `message.id` counts once, and the script itself prints
+the lines/ids ratio so this factor never has to be claimed without measurement.
 
-O historico e um corpus VIVO: ele cresce a cada sessao, entao rodar sem recorte
-da um resultado diferente a cada dia. Use `--until` para congelar a medicao num
-instante e obter um numero reproduzivel bit a bit -- enquanto o Claude Code
-mantiver os arquivos daquele periodo em disco.
+The history is a LIVING corpus: it grows with every session, so running without
+a cutoff gives a different result every day. Use `--until` to freeze the
+measurement at an instant and get a number reproducible bit for bit -- as long
+as Claude Code keeps the files of that period on disk.
 
-`--since` fecha o outro lado da janela. Os dois juntos servem para calibrar o
-`C_window`: recorte o periodo da jornada, leia o TOTAL GERAL impresso no fim e
-divida pela fracao consumida na tela de uso do fornecedor.
+`--since` closes the other side of the window. The two together serve to
+calibrate `C_window`: cut out the period of one workday, read the GRAND TOTAL
+printed at the end and divide by the fraction consumed on the vendor's usage
+screen.
 """
 
 import argparse
@@ -28,17 +29,17 @@ import statistics
 from datetime import datetime, timedelta, timezone
 
 HISTORY_ROOT = os.path.expanduser("~/.claude/projects")
-IDLE_GAP = timedelta(minutes=20)   # lacuna que encerra uma "hora ativa"
-MIN_TURNS_PER_SESSION = 10         # sessao curta demais nao diz nada sobre ritmo
+IDLE_GAP = timedelta(minutes=20)   # gap that ends an "active hour"
+MIN_TURNS_PER_SESSION = 10         # a session that is too short says nothing about pace
 MIN_ACTIVE_SECONDS = 300
 
 
 def parse_cutoff(text):
-    """Converte o recorte ISO-8601 recebido na linha de comando.
+    """Converts the ISO-8601 cutoff received on the command line.
 
-    Os registros do historico sao lidos com fuso (o `Z` do timestamp vira
-    `+00:00`), entao o recorte tambem precisa ter fuso: comparar um instante
-    ingenuo com um instante com fuso levanta TypeError.
+    History records are read with a time zone (the timestamp's `Z` becomes
+    `+00:00`), so the cutoff needs a time zone too: comparing a naive instant with a
+    zone-aware one raises TypeError.
     """
     moment = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
     if moment.tzinfo is None:
@@ -47,11 +48,11 @@ def parse_cutoff(text):
 
 
 def read_session(path, until=None, since=None):
-    """Devolve os turnos unicos de um arquivo de sessao, ordenados no tempo.
+    """Returns the unique turns of a session file, ordered in time.
 
-    Devolve tambem quantas LINHAS foram aceitas para chegar a esses turnos --
-    mesma populacao, mesmos filtros -- porque e a razao entre as duas contagens
-    que mede a inflacao da duplicacao.
+    Also returns how many LINES were accepted to get to those turns -- same
+    population, same filters -- because the ratio between the two counts is what
+    measures the duplication inflation.
     """
     turns = {}
     lines_kept = 0
@@ -82,16 +83,16 @@ def read_session(path, until=None, since=None):
                     )
                 except Exception:
                     continue
-                # Recorte: tudo depois do instante congelado fica de fora, para
-                # que a mesma linha de comando devolva o mesmo numero amanha.
+                # Cutoff: everything after the frozen instant is left out, so
+                # the same command line returns the same number tomorrow.
                 if until is not None and when > until:
                     continue
                 if since is not None and when < since:
                     continue
                 lines_kept += 1
-                # Deduplicacao: uma resposta da API = um message.id, nao uma linha.
-                # Entre as linhas que repetem o id, fica a de maior contagem: as
-                # primeiras podem trazer `output_tokens` ainda parcial.
+                # Deduplication: one API response = one message.id, not one line.
+                # Among the lines that repeat the id, the one with the largest count stays: the
+                # first ones may carry a still partial `output_tokens`.
                 message_id = message.get("id") or f"{path}:{when.isoformat()}"
                 candidate = (when, fresh_input + cache_write, output, cache_read)
                 previous = turns.get(message_id)
@@ -103,7 +104,7 @@ def read_session(path, until=None, since=None):
 
 
 def active_seconds(turns):
-    """Tempo em que o agente esteve de fato requisitando, ignorando pausas longas."""
+    """Time the agent was actually sending requests, ignoring long pauses."""
     total = 0.0
     for previous, current in zip(turns, turns[1:]):
         delta = current[0] - previous[0]
@@ -125,16 +126,16 @@ parser.add_argument(
     "--until",
     metavar="ISO8601",
     default=None,
-    help="congela a medicao: ignora tudo com timestamp posterior a este instante. "
-         "Precisa de fuso, por exemplo 2026-09-12T22:00:00Z. Sem ele a medicao "
-         "varre o historico inteiro e muda a cada nova sessao.",
+    help="freezes the measurement: ignores everything timestamped after this instant. "
+         "Needs a time zone, for example 2026-09-12T22:00:00Z. Without it the measurement "
+         "scans the whole history and changes with every new session.",
 )
 parser.add_argument(
     "--since",
     metavar="ISO8601",
     default=None,
-    help="limite inferior da janela, mesmo formato do --until. Com os dois, a "
-         "medicao cobre so o periodo pedido -- e o recorte que calibra C_window.",
+    help="lower bound of the window, same format as --until. With both, the "
+         "measurement covers only the requested period -- the cut that calibrates C_window.",
 )
 args = parser.parse_args()
 cutoff = parse_cutoff(args.until) if args.until else None
@@ -164,29 +165,29 @@ for session_path in glob.glob(os.path.join(HISTORY_ROOT, "**", "*.jsonl"), recur
     grand_turns += count
     grand_lines += lines_kept
 
-print(f"recorte (--since)                           : {args.since or 'nenhum (desde o inicio)'}")
-print(f"recorte (--until)                           : {args.until or 'nenhum (corpus vivo)'}")
-print(f"sessoes analisadas                         : {len(request_rates)}")
-print(f"linhas assistant com usage (antes do dedup) : {grand_lines}")
-print(f"turnos unicos (dedup por message.id)        : {grand_turns}")
+print(f"window start (--since)                      : {args.since or 'none (from the beginning)'}")
+print(f"window end (--until)                        : {args.until or 'none (living corpus)'}")
+print(f"sessions analyzed                           : {len(request_rates)}")
+print(f"assistant lines with usage (before dedup)   : {grand_lines}")
+print(f"unique turns (dedup by message.id)          : {grand_turns}")
 inflation = f"{grand_lines / grand_turns:.2f}x" if grand_turns else "n/a"
-print(f"inflacao de contar linha em vez de id       : {inflation}")
-print(f"T_in  entrada que conta p/ ITPM  mediana    : {statistics.median(billable_input):.0f}")
-print(f"T_in  entrada que conta p/ ITPM  p90        : {percentile(billable_input, 0.90):.0f}")
-print(f"T_out saida                      mediana    : {statistics.median(output_tokens):.0f}")
-print(f"T_out saida                      p90        : {percentile(output_tokens, 0.90):.0f}")
-print(f"T_cache leitura de cache         mediana    : {statistics.median(cached_input):.0f}")
-print(f"T_tot entrada total (conta+cache) mediana   : {statistics.median(total_input):.0f}")
-print(f"T_tot entrada total (conta+cache) p90       : {percentile(total_input, 0.90):.0f}")
-print(f"R_h   requisicoes por hora ativa mediana    : {statistics.median(request_rates):.0f}")
-print(f"R_h   requisicoes por hora ativa p90        : {percentile(request_rates, 0.90):.0f}")
+print(f"inflation from counting lines, not ids      : {inflation}")
+print(f"T_in  input counted for ITPM     median     : {statistics.median(billable_input):.0f}")
+print(f"T_in  input counted for ITPM     p90        : {percentile(billable_input, 0.90):.0f}")
+print(f"T_out output                     median     : {statistics.median(output_tokens):.0f}")
+print(f"T_out output                     p90        : {percentile(output_tokens, 0.90):.0f}")
+print(f"T_cache cache read               median     : {statistics.median(cached_input):.0f}")
+print(f"T_tot total input (counted+cache) median    : {statistics.median(total_input):.0f}")
+print(f"T_tot total input (counted+cache) p90       : {percentile(total_input, 0.90):.0f}")
+print(f"R_h   requests per active hour   median     : {statistics.median(request_rates):.0f}")
+print(f"R_h   requests per active hour   p90        : {percentile(request_rates, 0.90):.0f}")
 total_all = grand_billable + grand_output + grand_cached
-print(f"fracao de leitura de cache no total         : {grand_cached / total_all * 100:.1f}%")
-print(f"razao entrada total / entrada que conta     : "
+print(f"cache read share of total                   : {grand_cached / total_all * 100:.1f}%")
+print(f"total input / counted input ratio           : "
       f"{statistics.median(total_input) / statistics.median(billable_input):.1f}x")
 
-# Concorrencia: quantas sessoes se sobrepoem no tempo. Numa maquina de um unico
-# operador isto mede paralelismo de subagentes, nao concorrencia de time.
+# Concurrency: how many sessions overlap in time. On a single-operator machine
+# this measures subagent parallelism, not team concurrency.
 events = []
 for start, end in session_spans:
     events.append((start, 1))
@@ -196,13 +197,13 @@ open_sessions = peak = 0
 for _, delta in events:
     open_sessions += delta
     peak = max(peak, open_sessions)
-print(f"pico de sessoes simultaneas                 : {peak}")
+print(f"peak concurrent sessions                    : {peak}")
 
-# Soma bruta do periodo -- e ela, e nao a mediana, que calibra C_window:
-# recorte a jornada com --since/--until, leia a fracao p consumida na tela de uso
-# do fornecedor e faca C_window ~= TOTAL GERAL / p.
+# Raw sum of the period -- this, not the median, is what calibrates C_window:
+# cut out the workday with --since/--until, read the fraction p consumed on the
+# vendor's usage screen and take C_window ~= GRAND TOTAL / p.
 print()
-print(f"TOTAL GERAL entrada total (conta+cache)     : {grand_billable + grand_cached}")
-print(f"TOTAL GERAL saida                           : {grand_output}")
-print(f"TOTAL GERAL token total do periodo          : "
+print(f"GRAND TOTAL total input (counted+cache)     : {grand_billable + grand_cached}")
+print(f"GRAND TOTAL output                          : {grand_output}")
+print(f"GRAND TOTAL total tokens in the period      : "
       f"{grand_billable + grand_cached + grand_output}")

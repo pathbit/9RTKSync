@@ -66,11 +66,11 @@
   ],
   "users": [
     {
-      "username": "operador",
+      "username": "operator",
       "enabled": true,
-      "firstName": "operador",
-      "lastName": "Laboratorio",
-      "email": "operador@example.test",
+      "firstName": "operator",
+      "lastName": "Lab",
+      "email": "operator@example.test",
       "emailVerified": true,
       "credentials": [
         {
@@ -81,11 +81,11 @@
       ]
     },
     {
-      "username": "visitante",
+      "username": "visitor",
       "enabled": true,
-      "firstName": "visitante",
-      "lastName": "Laboratorio",
-      "email": "visitante@example.test",
+      "firstName": "visitor",
+      "lastName": "Lab",
+      "email": "visitor@example.test",
       "emailVerified": true,
       "credentials": [
         {

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from unittest.mock import patch
 
 from nine_rtksync.cli import main, print_status_table
@@ -68,7 +69,7 @@ class TestCLI(unittest.TestCase):
         self.assertIn("Google Antigravity Pro", output)
 
     def test_print_status_table_for_combo_without_kind(self):
-        with sqlite3.connect(self.db_path) as database:
+        with closing(sqlite3.connect(self.db_path)) as database, database:
             database.execute(
                 "INSERT INTO combos VALUES (?, ?, ?, ?, ?, ?)",
                 ("combo-local", "Combo local", None, '["local/model"]', "", ""),

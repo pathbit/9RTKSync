@@ -1,5 +1,7 @@
 # Logging
 
+English | [Português (Brasil)](Logging-pt-BR.md) | [Español](Logging-es.md)
+
 Container stdout is volatile: it disappears on `docker rm`, gets truncated by the log driver and
 does not survive a restart. Events that matter for auditing — token renewals, sync failures,
 dashboard access — are therefore also written to a file, with daily rotation and age-based purge.
@@ -59,14 +61,18 @@ purpose.
 ## Format
 
 ```
-[2026-09-12 13:46:53] [INFO] [CRON] Ciclo disparado (scheduled_interval). Inspecionando conexoes de contas OAuth...
+[2026-09-12 13:46:53] [INFO] [CRON] Cycle triggered (scheduled_interval). Inspecting OAuth account connections...
 [2026-09-12 13:46:53] [INFO] [STATUS] [antigravity · Google Antigravity Pro] Token valid for another 24 min
-[2026-09-12 13:46:53] [INFO] [CRON] Ciclo concluido em 5ms: 7 contas avaliadas, 0 renovadas via OAuth.
+[2026-09-12 13:46:53] [INFO] [CRON] Cycle finished in 5ms: 7 accounts evaluated, 0 refreshed via OAuth.
 [2026-09-12 13:51:58] [WARNING] [AUTH] Recovery credential generated for user 'admin'. Read it with: ...
 ```
 
-Prefixes: `CRON`, `STATUS`, `HEAL` (self-healing), `DISCOVERY`, `AUTH`, `SSO`, `SUCCESS`, `FAILURE`,
-`ERROR`, `WARNING`, `INFO`.
+Tags: `CRON`, `STATUS`, `HEAL` (self-healing), `DISCOVERY`, `AUTH`, `LOGIN`, `SSO`, `DASHBOARD`,
+`LOG`, `SUCCESS` and `FAILURE`. The level follows the tag: a `FAILURE` line is written at `ERROR`.
+A line whose tag would only repeat its level (`INFO`, `WARNING`, `ERROR`) has no tag.
+
+A failed sign-in writes two `[LOGIN]` lines, in English and in the Portuguese words of 1.1.0, so
+that filters written for 1.1.0 keep matching.
 
 ---
 
@@ -76,7 +82,7 @@ The file log is **best effort**. If the directory cannot be created or written, 
 starts and prints once to stderr:
 
 ```
-[LOG] Log em arquivo indisponivel em /app/logs: [Errno 13] Permission denied: '/app/logs/9rtksync.log'
+[LOG] Log file unavailable in /app/logs: [Errno 13] Permission denied: '/app/logs/9rtksync.log'
 ```
 
 A synchronizer that refuses to run because it cannot write a log file would be worse than one

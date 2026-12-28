@@ -21,7 +21,7 @@ from unittest.mock import patch
 from nine_rtksync.cli import print_status_table
 from nine_rtksync.config import Settings
 from nine_rtksync.daemon import SyncEngine
-from nine_rtksync.gateway import banco_em_json, banco_utilizavel, carregar_painel
+from nine_rtksync.gateway import find_json_state, db_is_usable, load_dashboard_data
 
 FAMILY_SCHEMA = (
     "CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, "
@@ -54,7 +54,7 @@ class TestTheReason(JsonStateCase):
     def test_a_json_state_file_beside_the_database_folder_is_named(self):
         self.json_state()
 
-        usable, reason = banco_utilizavel(self.db_path)
+        usable, reason = db_is_usable(self.db_path)
 
         self.assertFalse(usable)
         self.assertIn(self.json_path, reason)
@@ -65,30 +65,31 @@ class TestTheReason(JsonStateCase):
         inside = os.path.join(self.data, "db", "db.json")
         self.json_state(inside)
 
-        self.assertIn(inside, banco_utilizavel(self.db_path)[1])
+        self.assertIn(inside, db_is_usable(self.db_path)[1])
 
     def test_without_a_json_state_file_the_database_is_just_not_there_yet(self):
-        self.assertEqual(banco_em_json(self.db_path), "")
+        self.assertEqual(find_json_state(self.db_path), "")
         self.assertEqual(
-            banco_utilizavel(self.db_path), (False, f"SQLite database not found at: {self.db_path}")
+            db_is_usable(self.db_path), (False, f"SQLite database not found at: {self.db_path}")
         )
 
     def test_a_json_file_left_behind_by_a_migration_does_not_refuse_the_database(self):
         import sqlite3
+        from contextlib import closing
 
         self.json_state()
-        with sqlite3.connect(self.db_path) as con:
+        with closing(sqlite3.connect(self.db_path)) as con, con:
             con.execute(FAMILY_SCHEMA)
 
-        self.assertEqual(banco_em_json(self.db_path), "")
-        self.assertEqual(banco_utilizavel(self.db_path), (True, ""))
+        self.assertEqual(find_json_state(self.db_path), "")
+        self.assertEqual(db_is_usable(self.db_path), (True, ""))
 
     def test_the_json_file_is_never_opened_or_changed(self):
         self.json_state()
         before = Path(self.json_path).read_bytes()
 
         with patch("builtins.open", side_effect=AssertionError("the state file was opened")):
-            banco_utilizavel(self.db_path)
+            db_is_usable(self.db_path)
 
         self.assertEqual(Path(self.json_path).read_bytes(), before)
 
@@ -139,9 +140,9 @@ class TestTheCycleAndTheCommandLine(JsonStateCase):
     def test_the_panel_calls_the_store_incompatible_not_missing(self):
         self.json_state()
 
-        painel = carregar_painel(Settings(db_path=self.db_path))
+        dashboard = load_dashboard_data(Settings(db_path=self.db_path))
 
-        self.assertEqual(painel["model_states"]["db"], "incompatible")
+        self.assertEqual(dashboard["model_states"]["db"], "incompatible")
 
 
 if __name__ == "__main__":

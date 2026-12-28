@@ -1,1 +1,1 @@
-"""Suíte de testes unitários do 9rtksync."""
+"""Unit test suite for 9rtksync."""

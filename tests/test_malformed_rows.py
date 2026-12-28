@@ -12,6 +12,7 @@ would put an object where the gateway had stored something else.
 Every secret in this file is fake.
 """
 
+import gc
 import io
 import os
 import shutil
@@ -23,7 +24,7 @@ from unittest.mock import patch
 from nine_rtksync.cli import print_status_table
 from nine_rtksync.config import Settings
 from nine_rtksync.daemon import PAYLOAD_NOT_AN_OBJECT, SyncEngine
-from nine_rtksync.gateway import carregar_painel, esquece_o_catalogo, get_all_connections
+from nine_rtksync.gateway import load_dashboard_data, forget_catalog, get_all_connections
 from nine_rtksync.logs import get_logger
 
 GOOD = '{"accessToken":"access_fake","expiresAt":"2099-01-01T00:00:00.000Z"}'
@@ -64,8 +65,8 @@ class RowsCase(unittest.TestCase):
         )
         con.commit()
         con.close()
-        esquece_o_catalogo()
-        self.addCleanup(esquece_o_catalogo)
+        forget_catalog()
+        self.addCleanup(forget_catalog)
 
     def insert(self, row_id, data_text, name="Fake"):
         con = sqlite3.connect(self.db_path)
@@ -151,7 +152,7 @@ class TestAPayloadThatIsNotAnObject(RowsCase):
 
                 self.assertEqual(record.data, {})
                 self.assertEqual(record.data_raw, payload)
-                # What the panel and --status ask of every record.
+                # What the dashboard and --status ask of every record.
                 self.assertFalse(record.is_oauth)
                 self.assertFalse(record.has_api_key)
 
@@ -160,7 +161,7 @@ class TestAPayloadThatIsNotAnObject(RowsCase):
         self.insert("after", GOOD)
 
         with patch("urllib.request.urlopen", side_effect=OSError("no network in this test")):
-            panel = carregar_painel(Settings(db_path=self.db_path, router_url="http://gateway.invalid:20128"))
+            panel = load_dashboard_data(Settings(db_path=self.db_path, router_url="http://gateway.invalid:20128"))
 
         self.assertEqual([conn.id for conn in panel["connections"]], ["odd", "after"])
         self.assertEqual([conn.is_oauth for conn in panel["connections"]], [False, True])
@@ -255,6 +256,9 @@ class TestStatusWithWhatTheSchemaAllows(RowsCase):
     def status(self):
         out, err = io.StringIO(), io.StringIO()
         code = 0
+        # What earlier tests left open is collected now, so its ResourceWarning
+        # does not land in the stderr captured here.
+        gc.collect()
         with patch("sys.stdout", out), patch("sys.stderr", err):
             try:
                 print_status_table(Settings(db_path=self.db_path))

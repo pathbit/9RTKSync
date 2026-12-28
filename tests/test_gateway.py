@@ -5,6 +5,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 
 from nine_rtksync.gateway import (
     get_all_combos,
@@ -80,7 +81,7 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(conns[0].data["testStatus"], "ok")
 
     def test_upsert_fills_auth_type_in_current_schema(self):
-        with sqlite3.connect(self.db_path) as conn:
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute("ALTER TABLE providerConnections ADD COLUMN authType TEXT NOT NULL")
         for provider, fields, expected in [
             ("antigravity", {"refreshToken": "fixture"}, "oauth"),
@@ -90,16 +91,16 @@ class TestDatabase(unittest.TestCase):
                 conn_id = f"test-{provider}"
                 self.assertEqual(upsert_connection(self.db_path, provider, provider, fields, conn_id), conn_id)
                 self.assertEqual(upsert_connection(self.db_path, provider, provider, fields, conn_id), conn_id)
-                with sqlite3.connect(self.db_path) as conn:
+                with closing(sqlite3.connect(self.db_path)) as conn, conn:
                     self.assertEqual(
                         conn.execute("SELECT authType FROM providerConnections WHERE id = ?", (conn_id,)).fetchone(),
                         (expected,),
                     )
 
     def test_upsert_combos_no_unique_constraint_violation(self):
-        # Simulate initial insertion with combo_arsenal_supremo
+        # Simulate initial insertion with combo_supreme
         combos_list = [
-            ("combo_arsenal_supremo", "arsenal-supremo", "llm", json.dumps(["model1", "model2"]))
+            ("combo_supreme", "arsenal-supremo", "llm", json.dumps(["model1", "model2"]))
         ]
         inserted = upsert_combos(self.db_path, combos_list)
         self.assertEqual(inserted, 1)

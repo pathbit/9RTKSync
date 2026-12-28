@@ -1,4 +1,4 @@
-"""Ponto de entrada para execução via `python3 -m nine_rtksync`."""
+"""Entry point for running it with `python3 -m nine_rtksync`."""
 
 from .cli import main
 

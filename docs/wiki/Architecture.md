@@ -1,5 +1,7 @@
 # Architecture
 
+English | [Português (Brasil)](Architecture-pt-BR.md) | [Español](Architecture-es.md)
+
 9RTKSync is a sidecar. It shares the 9Router SQLite file through a Docker volume and repairs the
 state the gateway keeps about its own connections.
 
@@ -28,11 +30,11 @@ state the gateway keeps about its own connections.
 
 | Module | Responsibility |
 | :--- | :--- |
-| `cli.py` | Argument parsing, bootstrap of logging and the recovery hash, entry points. |
+| `cli.py` | Argument parsing, bootstrap of logging and the recovery credential, entry points. |
 | `daemon.py` | `SyncEngine.sync_all()` — one full pass over every connection. |
 | `cron.py` | Background scheduler; keeps per-cycle history with the actions each produced. |
-| `gateway.py` | Everything that knows what THIS gateway stores and where: SQLite reads and writes against `providerConnections` and `combos`, the HTTP model catalogue, and the `carregar_painel()` seam. |
-| `identidade.py` | The only file that may differ from the sibling panels: name, gateway, palette, icon, ports, cookie names. |
+| `gateway.py` | Everything that knows what THIS gateway stores and where: SQLite reads and writes against `providerConnections` and `combos`, the HTTP model catalog, and the `load_dashboard_data()` seam. |
+| `identity.py` | The only file that may differ from the sibling dashboards: name, gateway, palette, icon, ports, cookie names. |
 | `models.py` | `ConnectionRecord` and its derived properties (`is_oauth`, `is_local`, `remaining_seconds`, `health_status`). |
 | `normalizer.py` | Credential-format self-healing and stale-lock removal. |
 | `discovery.py` | Finds provider credentials on the host filesystem. |
@@ -42,6 +44,7 @@ state the gateway keeps about its own connections.
 | `render.py` | Server-side HTML rendering. |
 | `i18n.py`, `prefs.py` | Interface language and its SQLite persistence. |
 | `auth.py`, `logs.py` | Credential rules and the persistent file log. |
+| `legacy.py` | Old routes, form fields, query parameters and log tags that are still accepted. |
 
 ---
 
@@ -122,15 +125,14 @@ rules are different. Getting this wrong silently disables the gateway's proactiv
 
 ## Web layer
 
-- `ThreadingHTTPServer` with `daemon_threads`. A single-threaded server meant one slow request
-  blocked the health probe.
+- `ThreadingHTTPServer` with `daemon_threads`, so a slow request does not block the health probe.
 - The gateway probe is cached for 30 s, so `/healthz` does not cost an outbound HTTP call per
   call.
 - Client disconnects (`BrokenPipe`, `ConnectionReset`, `ConnectionAborted`) are swallowed; real
   errors still reach the default handler.
 - Every page is built by `render.py` with the data already embedded — the database never leaves
   the server process.
-- Actions are POST-Redirect-GET under `/acoes/*`.
+- Actions are POST-Redirect-GET under `/actions/*`.
 
 ---
 

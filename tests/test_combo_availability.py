@@ -7,12 +7,13 @@ import sqlite3
 import tempfile
 import unittest
 import urllib.error
+from contextlib import closing
 import unittest.mock
 
 from nine_rtksync.combos import sync_combos
 from nine_rtksync.config import Settings
 from nine_rtksync.daemon import SyncEngine
-from nine_rtksync.gateway import build_registered_models, ler_catalogo, esquece_o_catalogo
+from nine_rtksync.gateway import build_registered_models, read_catalog, forget_catalog
 from nine_rtksync.models import ConnectionRecord
 
 
@@ -21,19 +22,19 @@ class Combos(unittest.TestCase):
         handle, self.db = tempfile.mkstemp(suffix=".sqlite")
         os.close(handle)
         self.addCleanup(os.unlink, self.db)
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute("CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, "
                          "data TEXT, isActive INTEGER, createdAt TEXT, updatedAt TEXT)")
             conn.execute("CREATE TABLE combos (id TEXT PRIMARY KEY, name TEXT UNIQUE, kind TEXT, models TEXT, "
                          "createdAt TEXT, updatedAt TEXT)")
 
     def connect(self, provider, data, active=1):
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute("INSERT INTO providerConnections VALUES (?,?,?,?,?,'','')",
                          (f"{provider}-{active}-{len(data)}", provider, provider, json.dumps(data), active))
 
     def models(self, combo):
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             row = conn.execute("SELECT models FROM combos WHERE id = ?", (combo,)).fetchone()
         return json.loads(row[0]) if row else None
 
@@ -125,15 +126,15 @@ class Catalogue(unittest.TestCase):
     def test_no_key_is_asked_again_as_soon_as_one_exists(self):
         with tempfile.TemporaryDirectory() as folder:
             db = os.path.join(folder, "data.sqlite")
-            with sqlite3.connect(db) as conn:
+            with closing(sqlite3.connect(db)) as conn, conn:
                 conn.execute("CREATE TABLE apiKeys (id TEXT, key TEXT, name TEXT, isActive INTEGER, createdAt TEXT)")
-            esquece_o_catalogo()
-            self.addCleanup(esquece_o_catalogo)
+            forget_catalog()
+            self.addCleanup(forget_catalog)
             url = "http://127.0.0.1:1"
-            self.assertEqual(ler_catalogo(url, db)[0], "no_key")
-            with sqlite3.connect(db) as conn:
+            self.assertEqual(read_catalog(url, db)[0], "no_key")
+            with closing(sqlite3.connect(db)) as conn, conn:
                 conn.execute("INSERT INTO apiKeys VALUES ('1', 'sk-fake', 'k', 1, '')")
-            self.assertNotEqual(ler_catalogo(url, db)[0], "no_key")
+            self.assertNotEqual(read_catalog(url, db)[0], "no_key")
 
 
 if __name__ == "__main__":

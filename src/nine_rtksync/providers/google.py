@@ -3,10 +3,12 @@
 import json
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..credential_check import close_http_error
 from ..discovery import same_account
 from ..models import ConnectionRecord
 from ..normalizer import ms_to_iso, parse_iso_or_str_to_ms, token_lifetime_seconds
@@ -162,7 +164,10 @@ class GoogleProvider(BaseProvider):
                 data = json.loads(resp.read().decode("utf-8"))
                 return True, data, "OK"
         except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace")[:300]
+            try:
+                err_body = e.read().decode("utf-8", errors="replace")[:300]
+            finally:
+                close_http_error(e)
             return False, None, f"HTTP {e.code}: {err_body}"
         except Exception as e:
             return False, None, str(e)

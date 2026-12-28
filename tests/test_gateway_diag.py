@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import urllib.request
 import unittest
+from contextlib import closing
 from unittest.mock import patch, MagicMock
 
 from nine_rtksync.config import Settings
@@ -18,14 +19,14 @@ class TestGatewayDiag(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp_dir = tempfile.TemporaryDirectory()
         cls.db_path = os.path.join(cls.tmp_dir.name, "data.sqlite")
-        with sqlite3.connect(cls.db_path) as conn:
+        with closing(sqlite3.connect(cls.db_path)) as conn, conn:
             conn.execute("CREATE TABLE providerConnections (id TEXT PRIMARY KEY, provider TEXT, name TEXT, data TEXT, created_at TEXT, updated_at TEXT)")
             conn.execute("CREATE TABLE combos (id TEXT PRIMARY KEY, name TEXT, kind TEXT, models TEXT, created_at TEXT, updated_at TEXT)")
 
         cls.settings = Settings(
             db_path=cls.db_path,
             web_host="127.0.0.1",
-            web_port=19196,
+            web_port=0,
             dashboard_user="admin",
             dashboard_password="testpassword",
             router_url="http://mock-9router:20128",
@@ -37,6 +38,7 @@ class TestGatewayDiag(unittest.TestCase):
             router_url=cls.settings.router_url,
             settings=cls.settings,
         )
+        cls.settings.web_port = cls.server.server_port
 
     @classmethod
     def tearDownClass(cls):

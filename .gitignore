@@ -1219,26 +1219,26 @@ temp/
 ### NOT IGNORE
 !.vscode/
 
-# --- Artefatos de execucao do RTKSync (acrescentado ao final; o conteudo acima
-# --- permanece exatamente como estava) ---
-# O SQLite e criado no startup do proprio projeto: e estado de execucao, nunca
-# fonte. Versiona-lo publicaria conexoes, tokens e chaves de quem rodou.
+# --- RTKSync runtime artifacts (appended at the end; the content above
+# --- remains exactly as it was) ---
+# The project itself creates the SQLite database at startup: it is runtime state,
+# never source. Versioning it would publish the connections, tokens and keys of
+# whoever ran it.
 *.sqlite
 *.sqlite3
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm
-# Credenciais do painel: o hash de recuperacao e a senha em texto herdada.
+# Dashboard credentials: the recovery hash and the legacy plaintext password.
 .dashboard_recovery
 .dashboard_auth.json
-# Segredo do cliente OIDC, gravado com modo 0600. Mesma classe de arquivo e
-# mesmo motivo: numa execucao local o diretorio de dados pode cair dentro da
-# arvore do repositorio.
+# OIDC client secret, written with mode 0600. Same class of file and same reason:
+# in a local run the data directory can fall inside the repository tree.
 .sso_client_secret
-# Log persistente: pode conter endereco, nome de conexao e mensagem de erro.
+# Persistent log: may contain addresses, connection names and error messages.
 *.log
 logs/
-# Clones do upstream para leitura (9router, OmniRoute, litellm).
+# Upstream clones, for reading (9router, OmniRoute, litellm).
 tmp/
 
 # Local AgentDevKit test evidence

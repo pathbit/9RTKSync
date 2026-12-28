@@ -1,5 +1,7 @@
 # Upstream Fixes
 
+English | [Português (Brasil)](Upstream-Fixes-pt-BR.md) | [Español](Upstream-Fixes-es.md)
+
 Some of what this synchronizer works around are bugs in the gateways themselves. Where that is
 the case, the fix belongs upstream — a workaround in a sidecar helps only the people running the
 sidecar.
@@ -48,7 +50,7 @@ the upstream fix.
 
 ## OmniRoute — numeric epoch expiry broke the token health check
 
-**Upstream PR:** [diegosouzapw/OmniRoute#13444](https://github.com/diegosouzapw/OmniRoute/pull/13444)
+**Upstream PR:** [cheaper-inference/OmniRoute#13444](https://github.com/cheaper-inference/OmniRoute/pull/13444)
 
 `provider_connections.expires_at` / `token_expires_at` are **TEXT** columns, so an epoch always
 reads back as a string. `getEffectiveTokenExpiryMs()` went straight to `new Date()`:
@@ -81,32 +83,9 @@ OmniRTKSync writes is described below.
 
 ## What we fixed on our side
 
-[OmniRTKSync](https://github.com/pathbit/OmniRTKSync) was itself writing `expires_at` as a
-numeric epoch in text (`str(expires_at_ms)`) and `test_status = 'ok'` — a value OmniRoute does not
-recognise as healthy. Both are fixed; it now writes ISO-8601 and `'active'`, the gateway's native
-formats.
-
-9RTKSync had the same kind of defect up to 1.0.4: it rewrote every `expiresAt` as a number (epoch
-milliseconds). The rewrites of the gateway in Go and Rust read only RFC 3339 text, and after one
-sweep their own proactive refresh stopped seeing the row. It now writes ISO 8601 text with
-milliseconds and `Z` and leaves text that already carries a zone untouched
-(see [Gateway Variants](Gateway-Variants.md)).
-
-That is the loop worth naming: the sidecar wrote a shape the gateway could not read, so the
-gateway stopped refreshing, so the sidecar had to do all the refreshing. Fixing one side without
-the other would have left it half-broken.
-
----
-
-## A note on the README claim
-
-An earlier version of this project's README stated that 9Router writing `expiresAt` as an ISO
-string "breaks internal numeric validations, producing false HTTP 503 errors".
-
-Reading the upstream source does not support that. 9Router consistently parses `expiresAt` with
-`new Date(...)`, which handles ISO correctly, and no 503 path is tied to credential expiry. The
-real defect is the opposite shape — a numeric epoch the parser rejects — which is what
-[#3997](https://github.com/decolua/9router/pull/3997) fixes.
-
-The normalization 9RTKSync performs is still useful: it is what keeps the stored value in a shape
-every reader on both sides handles.
+[OmniRTKSync](https://github.com/pathbit/OmniRTKSync) used to write `expires_at` as a numeric
+string and `test_status = 'ok'`, which OmniRoute does not treat as healthy; it now writes
+ISO 8601 and `'active'`. 9RTKSync up to 1.0.4 rewrote every `expiresAt` as a number, which the
+Go and Rust rewrites of the gateway cannot read; it now writes ISO 8601 text with milliseconds
+and `Z`, and leaves text that already carries a zone untouched (see
+[Gateway Variants](Gateway-Variants.md)).
