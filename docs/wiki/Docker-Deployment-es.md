@@ -13,14 +13,24 @@ Las imágenes Docker multiarquitectura oficiales (`linux/amd64` y `linux/arm64`)
 Use una etiqueta numérica para fijar una release o `:latest` para seguir la release estable más reciente. La etiqueta de la release actual está en la [última release en GitHub](https://github.com/pathbit/9RTKSync/releases/latest). Para fijar la versión en Compose, use la misma etiqueta numérica en su campo `image`.
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.2.0
+docker pull ghcr.io/pathbit/9rtksync:1.2.1
 docker pull ghcr.io/pathbit/9rtksync:latest
-docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.2.0
+docker buildx imagetools inspect ghcr.io/pathbit/9rtksync:1.2.1
 ```
 
 El manifiesto lista `linux/amd64` y `linux/arm64`. Su `Digest` debe coincidir con el valor de las notas de la release en GitHub.
 
 Para volver atrás, descargue la etiqueta numérica desplegada antes.
+
+---
+
+## Actualización a 1.2.1
+
+La versión 1.2.1 actualiza las acciones de GitHub que ejecutan las pruebas y publican las imágenes Docker.
+El archivo `uv.lock` ahora fija `certifi` en 2026.11.20 para el entorno de pruebas.
+
+Si usa la 1.2.0, conserve la configuración y los volúmenes de datos. Si usa una etiqueta numérica,
+cámbiela por `1.2.1`. Después, descargue la nueva imagen y vuelva a crear el sincronizador.
 
 ---
 

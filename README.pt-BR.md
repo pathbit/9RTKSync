@@ -62,7 +62,7 @@ docker exec 9rtk-sync cat /app/data/db/.dashboard_recovery
 ## Imagens
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.2.0
+docker pull ghcr.io/pathbit/9rtksync:1.2.1
 docker pull ghcr.io/pathbit/9rtksync:latest
 ```
 
