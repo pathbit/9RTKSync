@@ -58,7 +58,9 @@ docker pull ghcr.io/pathbit/9rtksync:latest
 
 ## Ambiente virtual local
 
-Instale o [Python 3.10 ou posterior](https://www.python.org/downloads/) e o [Git](https://git-scm.com/downloads) para obter o código. O CI testa do Python 3.10 ao 3.14, e a imagem Docker oficial usa Python 3.14.
+Instale o [Python 3.10 ou posterior](https://www.python.org/downloads/) e o [Git](https://git-scm.com/downloads) para obter o código.
+O CI testa automaticamente as duas versões menores estáveis mais recentes do Python ainda com suporte.
+A imagem Docker publicada usa a mais antiga das duas. Ao criar a imagem localmente, o padrão é Python 3.14.
 
 ```bash
 git clone https://github.com/pathbit/9RTKSync.git

@@ -62,7 +62,7 @@ docker exec 9rtk-sync cat /app/data/db/.dashboard_recovery
 ## Imágenes
 
 ```bash
-docker pull ghcr.io/pathbit/9rtksync:1.2.1
+docker pull ghcr.io/pathbit/9rtksync:1.2.2
 docker pull ghcr.io/pathbit/9rtksync:latest
 ```
 
@@ -80,7 +80,7 @@ entorno, el panel, el inicio de sesión, los logs y la solución de problemas. S
 
 ## Desarrollo
 
-Python 3.10 o posterior; el CI prueba de 3.10 a 3.14 y la imagen usa 3.14.
+Requiere Python 3.10 o posterior. La CI prueba automáticamente las dos versiones menores estables más recientes de Python que aún tienen soporte.
 
 ```bash
 python3 -m venv .venv

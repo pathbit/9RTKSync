@@ -1,9 +1,10 @@
 # ==============================================================================
 # 9RTKSync: 9Router Universal Token & Connection Sync
-# Official image based on Python 3.14 Alpine
 # ==============================================================================
 
-FROM python:3.14-alpine
+# CI and releases pass the older of the two tested branches.
+ARG PYTHON_VERSION=3.14
+FROM python:${PYTHON_VERSION}-alpine
 
 LABEL org.opencontainers.image.title="9RTKSync"
 LABEL org.opencontainers.image.description="9Router Universal Token & Connection Synchronizer"
